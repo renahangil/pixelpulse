@@ -5,6 +5,9 @@ on:
     branches: [main]
   push:
     branches: [main]
+  schedule:
+    - cron: '29 7 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,6 +18,7 @@ concurrency:
 
 jobs:
   windows:
+    if: github.event_name != 'schedule'
     name: Windows checks
     runs-on: windows-2025
     timeout-minutes: 30
@@ -65,50 +69,79 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  tag-release:
-    name: Create release tag
-    needs: windows
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.deleted
+      - name: Signed LocalTest MSIX smoke probe
+        shell: powershell
+        run: |
+          $package = @(Get-ChildItem -LiteralPath 'src-tauri/target/msix' -Filter 'PixelPulse.LocalTest-*-x64.msix' -File)
+          if ($package.Count -ne 1) { throw 'Expected exactly one LocalTest MSIX.' }
+          ./src-tauri/packaging/test-msix.ps1 -PackagePath $package[0].FullName
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     permissions:
-      contents: write
-    timeout-minutes: 5
-    env:
-      GH_TOKEN: ${{ github.token }}
-      RELEASE_TAG: '1.1.0.0'
+      contents: read
+      actions: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript, rust]
     steps:
-      - name: Tag the verified main commit
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - name: Analyze
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: "/language:${{ matrix.language }}"
+
+  rust-audit:
+    name: Rust dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Inspect resolved cookie and licenses for Windows
+        working-directory: src-tauri
         shell: bash
         run: |
           set -euo pipefail
-          repository="repos/$GITHUB_REPOSITORY"
-          tag_ref="refs/tags/$RELEASE_TAG"
+          cargo tree --locked --target x86_64-pc-windows-msvc -i cookie
+          cargo metadata --locked --format-version 1 --filter-platform x86_64-pc-windows-msvc > "$RUNNER_TEMP/pixelpulse-metadata.json"
+          jq -e '[.packages[] | select(.name == "cookie")] | length == 1 and (.[0].license | length > 0)' "$RUNNER_TEMP/pixelpulse-metadata.json"
+          jq -r '.packages[] | select(.name == "cookie" or .name == "syn") | [.name, .version, .license] | @tsv' "$RUNNER_TEMP/pixelpulse-metadata.json"
+      - name: Install pinned RustSec auditor
+        run: cargo install cargo-audit --version 0.23.0 --locked
+      - name: Audit lockfile against RustSec
+        run: cargo audit --file src-tauri/Cargo.lock
 
-          existing_tag() {
-            gh api "$repository/git/matching-refs/tags/$RELEASE_TAG" \
-              --jq ".[] | select(.ref == \"$tag_ref\") | .object.sha"
-          }
-
-          current_tag="$(existing_tag)"
-          if [[ -n "$current_tag" ]]; then
-            echo "$tag_ref already points to $current_tag."
-            exit 0
-          fi
-
-          main_sha="$(gh api "$repository/git/ref/heads/main" --jq '.object.sha')"
-          if [[ "$main_sha" != "$GITHUB_SHA" ]]; then
-            echo "main advanced while the checks were running."
-            exit 0
-          fi
-
-          if gh api --method POST "$repository/git/refs" -f ref="$tag_ref" -f sha="$GITHUB_SHA" --silent; then
-            echo "Created $tag_ref at $GITHUB_SHA."
-            exit 0
-          fi
-
-          # A concurrent attempt can create the tag between the read and the write.
-          current_tag="$(existing_tag)"
-          if [[ -z "$current_tag" ]]; then
-            exit 1
-          fi
-          echo "$tag_ref already points to $current_tag."
+  npm-audit:
+    name: npm dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: 24
+      - name: Audit npm lockfile
+        run: npm audit --audit-level=low
