@@ -18,7 +18,7 @@ pub enum Language {
     Portuguese,
     #[serde(rename = "es")]
     Spanish,
-    #[serde(rename = "de")]
+    #[serde(rename = "de-DE")]
     German,
 }
 
@@ -35,7 +35,7 @@ impl Language {
             Self::English => "en-US",
             Self::Portuguese => "pt-BR",
             Self::Spanish => "es",
-            Self::German => "de",
+            Self::German => "de-DE",
         };
         (
             catalog[locale]["title"]

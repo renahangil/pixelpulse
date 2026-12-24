@@ -104,7 +104,7 @@ function render(): void {
 
   if (section === "language") {
     const select = node("select");
-    for (const [value, name] of [["de", "Deutsch"], ["en-US", "English (US)"], ["es", "Español"], ["pt-BR", "Português (Brasil)"]]) {
+    for (const [value, name] of [["de-DE", "Deutsch"], ["en-US", "English (US)"], ["es", "Español"], ["pt-BR", "Português (Brasil)"]]) {
       const entry = node("option", name);
       entry.value = value;
       entry.selected = value === config?.preferences.language;

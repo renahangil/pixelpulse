@@ -9,7 +9,7 @@ const settings = read("src/settings.html");
 
 test("all locales contain exactly the same nonempty keys", () => {
   const expected = Object.keys(catalog["en-US"]).sort();
-  assert.deepEqual(Object.keys(catalog).sort(), ["de", "en-US", "es", "pt-BR"]);
+  assert.deepEqual(Object.keys(catalog).sort(), ["de-DE", "en-US", "es", "pt-BR"]);
   for (const locale of Object.values(catalog)) {
     assert.deepEqual(Object.keys(locale).sort(), expected);
     assert.ok(Object.values(locale).every(value => typeof value === "string" && value.trim()));

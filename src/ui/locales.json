@@ -218,7 +218,7 @@
     "readMetrics": "Leer últimas métricas",
     "noSnapshot": "No hay ninguna muestra disponible."
   },
-  "de": {
+  "de-DE": {
     "version": "Version",
     "installed": "Installierte Version",
     "releaseDate": "Veröffentlichungsdatum",
