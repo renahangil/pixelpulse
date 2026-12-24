@@ -10,7 +10,7 @@ Generated dependencies, test captures, binaries and package staging are excluded
 | `.gitignore` | Excludes local files, credentials, packages and build output. |
 | `.github/copilot-instructions.md` | Repository guidance for Copilot contributions. |
 | `.github/pull_request_template.md` | PR summary, validation, acceptance and resource impact prompts. |
-| `.github/workflows/ci.yml` | Windows checks for pull requests to and pushes on main. |
+| `.github/workflows/ci.yml` | Windows build and packaging, explicit CodeQL and dependency audits, and gated tag promotion. |
 | `.vscode/extensions.json` | Recommended editor extensions. |
 | `package.json`, `package-lock.json` | npm scripts, dependencies and pinned dependency tree. |
 | `tsconfig.json`, `vite.config.ts` | TypeScript and multi-entry Vite build configuration. |
@@ -40,6 +40,7 @@ Generated dependencies, test captures, binaries and package staging are excluded
 | `src-tauri/icons/` | Master SVG and generated PNG, ICO and ICNS assets used by Tauri and MSIX. |
 | `src-tauri/packaging/AppxManifest.xml` | MSIX identity template, supported Windows family, visual assets and opt-in startup task. |
 | `src-tauri/packaging/build-msix.ps1` | Validates the x64 binary and stages the EXE, manifest, logos and license for MakeAppx. |
+| `src-tauri/packaging/test-msix.ps1` | Ephemeral hosted-runner signature, install, launch and removal probe; does not modify the distribution artifact. |
 | `docs/DESIGN.md`, `docs/ROADMAP.md` | Visual specification, project history, measurements and future work. |
 | `docs/RELEASING.md` | GitHub rules, release and public visibility procedure. |
 | `docs/img/pixelpulse-banner.svg` | README artwork based on the original PixelPulse mark. |
