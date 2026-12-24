@@ -1,0 +1,29 @@
+# Accessibility — PixelPulse
+
+PixelPulse targets WCAG 2.2 Level AA where applicable to its desktop WebView2 interface. This is a development target, not a claim of certified conformance.
+
+## Current implementation (1.2.0.0 candidate)
+
+Keyboard navigation, native controls, labels, progress values and accessible Settings remain available regardless of optional visual settings. Optional preferences start off, with the original palette as default. The Accessibility page follows Language.
+
+- High-contrast dark/light and a color-vision-friendly palette (numeric labels and patterns; color is not the only signal).
+- System-font option, larger text, reduced motion, and Windows forced-colors support.
+- Press Alt+Tab to find PixelPulse without changing its startup focus behavior. Enter/Space pins or unpins the focused island; Escape unpins; Ctrl+, or Shift+F10 opens Settings. Settings is navigable with Tab/Shift+Tab and native controls.
+- Under Accessibility, select Read latest metrics to inspect the latest cached hardware sample in a text list. It is not an independent collector; the cache can be old when sampling is paused. Unknown values are N/A, not zero.
+- Turn on on-demand announcements if desired. The explicit Read action or R on the focused island updates a screen-reader live region. No automatic continuous speech or forced focus. This uses the WebView2 accessibility tree exposed to Windows; no NVDA-specific integration, add-on, or speech driver is required.
+
+## Validation status
+
+| Area | Status |
+| --- | --- |
+| Locale completeness and palette contrast | Automated checks provided; see the CI report for the exact candidate. |
+| Keyboard, focus, forced colors, 100–200% scaling | Manual validation required on Windows desktop. |
+| NVDA and Narrator | Manual validation required; compatibility not yet certified. |
+| Windows 10/11 | Windows 11 remains the current baseline; Windows 10 deployment and compatibility require release-gate validation. |
+| German | Initial complete German catalog; native-speaker and visual review required before release. |
+
+Report accessibility barriers through [GitHub Issues](https://github.com/renahangil/pixelpulse/issues) with Windows build, PixelPulse version, assistive technology/version, and reproduction steps. Do not include personal or sensitive data.
+
+Contributors must preserve keyboard operation, focus visibility, semantic names and values, system contrast, reduced motion, and text alternatives. Apply [WCAG 2.2](https://www.w3.org/TR/WCAG22/) contrast targets (4.5:1 ordinary text, 3:1 large text and meaningful non-text graphics), test both themes, and distinguish unknown or stale readings from measured zero. Do not represent automated tests as screen-reader certification.
+
+Maintainer: Renahan Gil.

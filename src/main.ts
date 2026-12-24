@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { renderMetrics, syncVolumeRows, type Snapshot } from "./ui/metrics";
 import { t, useLanguage } from "./ui/i18n";
 import type { Configuration, Preferences } from "./ui/configuration";
+import { applyAccessibility, metricSummary } from "./ui/accessibility";
 
 // Use "click-only" to disable hover. All delays are in milliseconds.
 const INTERACTION_MODE = "hover-click" as "hover-click" | "click-only";
@@ -133,7 +134,16 @@ island?.addEventListener("contextmenu", (event) => {
   });
 });
 window.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") {
+  if ((event.ctrlKey && event.key === ",") || (event.shiftKey && event.key === "F10") || event.key === "ContextMenu") {
+    event.preventDefault();
+    void invoke("open_settings").catch(console.error);
+  } else if (event.key.toLowerCase() === "r" && !event.ctrlKey && !event.altKey && !event.metaKey
+      && configuration?.preferences.accessibility.announcements) {
+    event.preventDefault();
+    const announcement = document.querySelector("#metric-announcement")!;
+    announcement.textContent = "";
+    window.setTimeout(() => { announcement.textContent = metricSummary(latest).join(". "); }, 50);
+  } else if (event.key === "Escape") {
     pinned = false;
     clearTimers();
     renderInteraction();
@@ -182,6 +192,7 @@ function applyConfiguration(animate: boolean): void {
   if (!configuration) return;
   const { preferences, inventory, volume_limit } = configuration;
   useLanguage(preferences.language);
+  applyAccessibility(preferences.accessibility);
   const selected = (inventory?.volumes ?? []).filter(volume => !volume.system && preferences.volumes.includes(volume.id))
     .slice(0, volume_limit);
   syncVolumeRows(selected);
@@ -196,7 +207,7 @@ function applyConfiguration(animate: boolean): void {
 async function animateHeight(target: number): Promise<void> {
   const revision = ++resizeRevision;
   const initial = window.innerHeight;
-  const duration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 155;
+  const duration = configuration?.preferences.accessibility.reduced_motion || matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 155;
   const start = performance.now();
   let last = initial;
   while (!disposed && revision === resizeRevision && appliedMode === "Expanded") {

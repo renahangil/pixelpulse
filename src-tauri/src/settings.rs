@@ -18,6 +18,8 @@ pub enum Language {
     Portuguese,
     #[serde(rename = "es")]
     Spanish,
+    #[serde(rename = "de")]
+    German,
 }
 
 impl Language {
@@ -33,6 +35,7 @@ impl Language {
             Self::English => "en-US",
             Self::Portuguese => "pt-BR",
             Self::Spanish => "es",
+            Self::German => "de",
         };
         (
             catalog[locale]["title"]
@@ -45,11 +48,32 @@ impl Language {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Palette {
+    #[default]
+    Default,
+    HighContrastDark,
+    HighContrastLight,
+    ColorVision,
+}
+
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Accessibility {
+    pub palette: Palette,
+    pub readable_font: bool,
+    pub larger_text: bool,
+    pub reduced_motion: bool,
+    pub announcements: bool,
+}
+
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Preferences {
     pub language: Language,
     pub volumes: Vec<String>,
+    pub accessibility: Accessibility,
 }
 
 pub struct Settings {
@@ -137,4 +161,32 @@ fn save(path: &Path, preferences: &Preferences) -> io::Result<()> {
         let _ = fs::remove_file(temp);
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_preferences_keep_defaults() {
+        let prefs: Preferences =
+            serde_json::from_str(r#"{"language":"pt-BR","volumes":["C:"]}"#).unwrap();
+        assert_eq!(prefs.volumes, vec!["C:"]);
+        let a = prefs.accessibility;
+        assert_eq!(a.palette, Palette::Default);
+        assert!(!a.readable_font && !a.larger_text && !a.reduced_motion && !a.announcements);
+    }
+
+    #[test]
+    fn accessibility_preferences_round_trip() {
+        let prefs: Preferences = serde_json::from_str(
+            r#"{"accessibility":{"palette":"high-contrast-light","readable_font":true,"announcements":true}}"#,
+        )
+        .unwrap();
+        let decoded: Preferences =
+            serde_json::from_str(&serde_json::to_string(&prefs).unwrap()).unwrap();
+        assert_eq!(decoded.accessibility.palette, Palette::HighContrastLight);
+        assert!(decoded.accessibility.readable_font && decoded.accessibility.announcements);
+        assert!(!decoded.accessibility.larger_text && !decoded.accessibility.reduced_motion);
+    }
 }

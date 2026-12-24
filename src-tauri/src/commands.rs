@@ -1,7 +1,7 @@
 use crate::{
     cache::{AppState, Mode},
     collectors::{Inventory, Snapshot},
-    settings::{Language, Preferences, Settings},
+    settings::{Accessibility, Language, Preferences, Settings},
     window,
 };
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
@@ -147,6 +147,31 @@ pub async fn set_language(
     })?;
     let _ = app.emit("preferences-changed", &next);
     Ok(next)
+}
+
+#[tauri::command]
+pub async fn set_accessibility(
+    window: WebviewWindow,
+    app: AppHandle,
+    settings: State<'_, Settings>,
+    accessibility: Accessibility,
+) -> Result<Preferences, String> {
+    settings_only(&window)?;
+    let next = settings.update(|value| {
+        value.accessibility = accessibility;
+        Ok(())
+    })?;
+    let _ = app.emit("preferences-changed", &next);
+    Ok(next)
+}
+
+#[tauri::command]
+pub async fn open_settings(window: WebviewWindow, app: AppHandle) -> Result<(), String> {
+    island_only(&window)?;
+    tauri::async_runtime::spawn_blocking(move || crate::window::open_settings(&app))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]

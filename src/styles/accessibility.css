@@ -1,0 +1,82 @@
+/* Optional palettes use opaque surfaces; system forced colors always take precedence. */
+:root[data-palette="high-contrast-dark"] {
+  --surface-opaque: #101014; --text-primary: #ffffff; --text-secondary: #eeeeee;
+  --edge: #b5b5b5; --track-a: #101014; --track-b: #101014; --track-top: #b5b5b5; --track-bottom: #b5b5b5;
+  --cpu-base: #77caff; --cpu-light: #c8ecff; --cpu-dark: #77caff;
+  --ram-base: #e3b5ff; --ram-light: #f6e0ff; --ram-dark: #e3b5ff;
+  --gpu-base: #91e8b0; --gpu-light: #d2ffe0; --gpu-dark: #91e8b0;
+  --ssd-base: #ffd080; --ssd-light: #fff0c8; --ssd-dark: #ffd080;
+  --a-nav: #101014; --a-select: #22252b; --a-active: #29333f; --a-feedback: #302424;
+  --a-focus: #ffdf76; color-scheme: dark;
+}
+:root[data-palette="high-contrast-light"] {
+  --surface-opaque: #ffffff; --text-primary: #171717; --text-secondary: #292929;
+  --edge: #525252; --track-a: #ffffff; --track-b: #ffffff; --track-top: #525252; --track-bottom: #525252;
+  --cpu-base: #145a88; --cpu-light: #145a88; --cpu-dark: #145a88;
+  --ram-base: #714091; --ram-light: #714091; --ram-dark: #714091;
+  --gpu-base: #246c42; --gpu-light: #246c42; --gpu-dark: #246c42;
+  --ssd-base: #865000; --ssd-light: #865000; --ssd-dark: #865000;
+  --a-nav: #f5f5f5; --a-select: #ffffff; --a-active: #e5e9ef; --a-feedback: #f9e1df;
+  --a-focus: #004ab3; color-scheme: light;
+}
+:root[data-palette="color-vision"] {
+  --surface-opaque: #25252d; --text-primary: #ffffff; --text-secondary: #e5e5e8;
+  --edge: #9696a1; --track-a: #25252d; --track-b: #25252d; --track-top: #9696a1; --track-bottom: #9696a1;
+  --cpu-base: #69bfff; --cpu-light: #c0e7ff; --cpu-dark: #69bfff;
+  --ram-base: #f2b450; --ram-light: #ffe3a2; --ram-dark: #f2b450;
+  --gpu-base: #d4a2ec; --gpu-light: #f0d7ff; --gpu-dark: #d4a2ec;
+  --ssd-base: #71d5c3; --ssd-light: #c5f3ed; --ssd-dark: #71d5c3;
+  --a-nav: #202028; --a-select: #25252d; --a-active: #303b47; --a-feedback: #443239;
+  --a-focus: #ffe08a; color-scheme: dark;
+}
+:root[data-palette]:not([data-palette="default"]) #island { background: var(--surface-opaque); }
+:root[data-palette]:not([data-palette="default"]) body { color-scheme: inherit; }
+:root[data-palette]:not([data-palette="default"]) nav { background: var(--a-nav); }
+:root[data-palette]:not([data-palette="default"]) nav button { color: var(--text-primary); }
+:root[data-palette]:not([data-palette="default"]) nav button:hover,
+:root[data-palette]:not([data-palette="default"]) nav button[aria-current="page"] {
+  background: var(--a-active); border-color: var(--edge);
+}
+:root[data-palette]:not([data-palette="default"]) select,
+:root[data-palette]:not([data-palette="default"]) .read-metrics {
+  color: var(--text-primary); background: var(--a-select); border-color: var(--edge);
+}
+:root[data-palette]:not([data-palette="default"]) .note,
+:root[data-palette]:not([data-palette="default"]) dt,
+:root[data-palette]:not([data-palette="default"]) .device small { color: var(--text-secondary); }
+:root[data-palette]:not([data-palette="default"]) #feedback,
+:root[data-palette]:not([data-palette="default"]) #close:hover { color: var(--text-primary); background: var(--a-feedback); }
+:root[data-palette]:not([data-palette="default"]) .block:not(.is-lit) { border: 1px solid var(--edge); }
+:root[data-palette]:not([data-palette="default"]) .dot { opacity: 1; }
+:root[data-palette="color-vision"] .metric-ram .is-lit { background: repeating-linear-gradient(90deg, var(--tone-base) 0 3px, var(--surface-opaque) 3px 4px); }
+:root[data-palette="color-vision"] .metric-gpu .is-lit { background: repeating-linear-gradient(0deg, var(--tone-base) 0 3px, var(--surface-opaque) 3px 4px); }
+:root[data-palette="color-vision"] .metric-ssd .is-lit { background: repeating-linear-gradient(45deg, var(--tone-base) 0 3px, var(--surface-opaque) 3px 4px); }
+:root[data-readable-font] :is(.pixel-label, .pixel-number, .wordmark, nav button, h1, h2),
+:root[data-larger-text] :is(.pixel-label, .pixel-number, .wordmark, nav button, h1, h2) { font-family: system-ui, sans-serif; }
+:root[data-larger-text] .settings { font-size: 17px; }
+:root[data-larger-text] :is(nav button, .device small, h2) { font-size: 15px; }
+:root[data-larger-text] :is(.pixel-label, .pixel-number, #pin-state, #hint) { font-size: 14px; }
+:root[data-larger-text] #highest { font-size: 14px; }
+:root[data-larger-text] #details { overflow-y: auto; overflow-x: hidden; }
+:root[data-larger-text] .layout { grid-template-columns: minmax(156px, 31%) minmax(0, 1fr); }
+nav { overflow-y: auto; min-height: 0; }
+nav button { overflow-wrap: anywhere; flex-shrink: 0; }
+:root[data-reduced-motion] #island #details { animation: none; }
+:root #island:focus-visible { outline: 2px solid var(--a-focus, var(--cpu-light)); }
+:root :is(button, select, input):focus-visible { outline: 2px solid var(--a-focus, var(--cpu-light)); outline-offset: 2px; }
+.read-metrics { border: 1px solid var(--cpu-light); background: var(--surface-opaque); color: var(--text-primary); border-radius: 4px; padding: 7px 10px; cursor: pointer; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+@media (forced-colors: active) {
+  :root, :root[data-palette]:not([data-palette="default"]) { --surface-opaque: Canvas; --text-primary: CanvasText; --text-secondary: CanvasText; --a-focus: Highlight; --edge: CanvasText; }
+  :root #island, :root .settings, :root nav, :root .content { background: Canvas !important; color: CanvasText !important; }
+  :root .block { forced-color-adjust: none; background: Canvas; border: 1px solid CanvasText; }
+  :root .block.is-lit { background: Highlight !important; }
+  :root .block::before, :root .block::after { background: transparent; }
+  :root .dot { forced-color-adjust: none; background: CanvasText; opacity: 1; }
+  :root .dot.is-highest { background: Highlight; border-color: HighlightText; }
+  :root :is(button, select, input):focus-visible, :root #island:focus-visible { outline: 2px solid Highlight; }
+  :root nav button[aria-current="page"] { border: 2px solid Highlight; }
+}
+
+/* The bundled Latin pixel font does not reliably support all glyphs. */
+:root:lang(de) :is(.pixel-label, .pixel-number, nav button, h1, h2) { font-family: system-ui, sans-serif; }

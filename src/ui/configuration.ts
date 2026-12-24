@@ -1,8 +1,10 @@
 import type { Language } from "./i18n";
+import type { Accessibility } from "./accessibility";
 
 export interface Preferences {
   language: Language;
   volumes: string[];
+  accessibility: Accessibility;
 }
 
 export interface Volume {

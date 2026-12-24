@@ -2,8 +2,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { t, useLanguage, type Language, type TextKey } from "./ui/i18n";
 import type { Configuration, Gpu, Preferences } from "./ui/configuration";
+import { applyAccessibility, metricSummary, type Accessibility, type Palette } from "./ui/accessibility";
+import type { Snapshot } from "./ui/metrics";
 
-type Section = "diagnostics" | "devices" | "startup" | "language" | "version";
+type Section = "diagnostics" | "devices" | "startup" | "language" | "accessibility" | "version";
 const panel = document.querySelector<HTMLElement>("#panel")!;
 const feedback = document.querySelector<HTMLElement>("#feedback")!;
 const navigation = document.querySelectorAll<HTMLButtonElement>("nav button");
@@ -61,7 +63,10 @@ function gpuRows(gpus: readonly Gpu[]): { gpu: Gpu; name: string; primary: boole
 }
 
 function render(): void {
-  if (config) useLanguage(config.preferences.language);
+  if (config) {
+    useLanguage(config.preferences.language);
+    applyAccessibility(config.preferences.accessibility);
+  }
   document.title = t("title");
   document.querySelector("nav")?.setAttribute("aria-label", t("title"));
   document.querySelector("#close")?.setAttribute("aria-label", t("close"));
@@ -99,7 +104,7 @@ function render(): void {
 
   if (section === "language") {
     const select = node("select");
-    for (const [value, name] of [["en-US", "English (US)"], ["pt-BR", "Português (Brasil)"], ["es", "Español"]]) {
+    for (const [value, name] of [["de", "Deutsch"], ["en-US", "English (US)"], ["es", "Español"], ["pt-BR", "Português (Brasil)"]]) {
       const entry = node("option", name);
       entry.value = value;
       entry.selected = value === config?.preferences.language;
@@ -112,6 +117,11 @@ function render(): void {
       void changePreference("set_language", { language }, "select");
     });
     panel.append(select);
+    return;
+  }
+
+  if (section === "accessibility") {
+    renderAccessibility();
     return;
   }
 
@@ -182,8 +192,73 @@ function render(): void {
   if (selectedCount >= config.volume_limit && inventory.volumes.some(volume => !volume.system)) panel.append(note("limit"));
 }
 
+function renderAccessibility(): void {
+  if (!config) { panel.append(note("loading")); return; }
+  const value = config.preferences.accessibility;
+  panel.append(note("accessibilityNote"));
+  const select = node("select");
+  select.id = "palette";
+  select.disabled = busy;
+  select.setAttribute("aria-label", t("palette"));
+  const label = node("label", t("palette"));
+  label.htmlFor = select.id;
+  const choices: [Palette, TextKey][] = [
+    ["default", "paletteDefault"], ["high-contrast-dark", "paletteDark"],
+    ["high-contrast-light", "paletteLight"], ["color-vision", "paletteColorVision"],
+  ];
+  for (const [key, text] of choices) {
+    const entry = node("option", t(text));
+    entry.value = key;
+    entry.selected = key === value.palette;
+    select.append(entry);
+  }
+  select.addEventListener("change", () => {
+    void changePreference("set_accessibility", { accessibility: { ...value, palette: select.value } }, "#palette");
+  });
+  panel.append(label, select);
+  const toggles: [keyof Omit<Accessibility, "palette">, TextKey, TextKey][] = [
+    ["readable_font", "readableFont", "readableFontNote"],
+    ["larger_text", "largerText", "largerTextNote"],
+    ["reduced_motion", "reducedMotion", "reducedMotionNote"],
+    ["announcements", "announcements", "announcementsNote"],
+  ];
+  for (const [key, title, detail] of toggles) {
+    const row = option(t(title), t(detail), value[key], busy, checked => {
+      void changePreference("set_accessibility", { accessibility: { ...value, [key]: checked } }, `#${key}`);
+    });
+    row.querySelector("input")!.id = key;
+    panel.append(row);
+  }
+  const heading = node("h2", t("metricReadout"));
+  const description = note("cachedMetricsNote");
+  const read = node("button", t("readMetrics"));
+  read.type = "button";
+  read.className = "read-metrics";
+  const output = node("ul");
+  let reading = false;
+  read.addEventListener("click", async () => {
+    if (reading) return;
+    reading = true;
+    read.setAttribute("aria-disabled", "true");
+    try {
+      const snapshot = await invoke<Snapshot | null>("get_snapshot");
+      const items = metricSummary(snapshot);
+      output.replaceChildren(...items.map(item => node("li", item)));
+      const announcement = document.querySelector("#metric-announcement")!;
+      announcement.textContent = "";
+      if (value.announcements) window.setTimeout(() => {
+        if (!output.isConnected) return;
+        announcement.textContent = items.join(". ");
+      }, 50);
+    } catch (error) { console.error(error); showError("error"); }
+    finally { reading = false; read.removeAttribute("aria-disabled"); }
+  });
+  panel.append(heading, description, read, output);
+}
+
 async function changePreference(command: string, args: Record<string, unknown>, focus: string): Promise<void> {
   if (busy || !config) return;
+  const currentSection = section;
   busy = true;
   showError();
   render();
@@ -195,7 +270,7 @@ async function changePreference(command: string, args: Record<string, unknown>, 
   } finally {
     busy = false;
     render();
-    panel.querySelector<HTMLElement>(focus)?.focus();
+    if (section === currentSection) panel.querySelector<HTMLElement>(focus)?.focus();
   }
 }
 

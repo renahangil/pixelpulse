@@ -18,7 +18,7 @@
                                     "height":  36,
                                     "decorations":  false,
                                     "focus":  false,
-                                    "skipTaskbar":  true,
+                                    "skipTaskbar":  false,
                                     "focusable":  true,
                                     "visible":  false,
                                     "transparent":  true,

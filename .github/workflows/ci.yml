@@ -36,6 +36,8 @@ jobs:
           rustup default stable
       - name: Install frontend dependencies
         run: npm ci
+      - name: Test accessibility contracts
+        run: node --test tests/accessibility.test.mjs
       - name: Build frontend
         run: npm run build
       - name: Check Rust formatting

@@ -108,3 +108,10 @@ before building distribution binaries to display the date on the Version screen.
 ## F1.2 dependency remediation (owner approved)
 
 The F1.1 independent RustSec audit loaded 1,691 advisories and detected four additional vulnerabilities already present in the main lockfile: serde_json 1.0.154 (RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659) and url 2.5.8 (RUSTSEC-2026-0592). Cargo produced the targeted updates to serde_json 1.0.157 and url 2.5.9, resolving form_urlencoded 1.2.3 transitively. The generated lockfile SHA-256 was verified before applying the exact diff. Re-run the complete CI and record the remaining RustSec informational warnings separately. Do not suppress advisories or infer successful remediation from version numbers alone. No merge or F2 work until the owner approves consolidated evidence.
+
+
+## F1 merge and F2 accessibility candidate — 2026-12-24
+
+- Owner approved F1.1/F1.2; PR #4 merged into protected main at `485bf64a83873625353e922a8c7cf1a7c19e2e95`. Post-merge run: https://github.com/renahangil/pixelpulse/actions/runs/51661507890. See [risk register](SECURITY_RISKS.md) for release gates.
+- F2 implements opt-in palettes, system font, larger text, reduced motion and opt-in on-demand announcements. Keyboard and screen-reader semantics are always available. The taskbar entry provides an explicit keyboard route without stealing startup focus; this is a usability change. The Settings readout uses existing cached data and introduces no background polling. German catalog added in alphabetical native-name order; native-speaker and scaling review remain required.
+- See [accessibility statement](../ACCESSIBILITY.md). Automated and manual validation must be distinguished; no claim of WCAG conformance or screen-reader certification. F3 remains blocked until owner approval; no release or version promotion.

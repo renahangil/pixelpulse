@@ -23,6 +23,8 @@ pub fn run() {
             commands::get_glass_diagnostics,
             commands::get_settings,
             commands::set_language,
+            commands::set_accessibility,
+            commands::open_settings,
             commands::set_volume,
             commands::get_startup,
             commands::set_startup,
