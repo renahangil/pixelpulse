@@ -54,3 +54,24 @@ for (const name of ["high-contrast-dark", "high-contrast-light", "color-vision"]
     }
   });
 }
+
+test("palette previews retain native options, accessible labels and feature fallback", () => {
+  const source = read("src/settings.ts");
+  const styles = read("src/styles/settings.css");
+  const tokens = read("src/styles/tokens.css");
+  assert.match(source, /select\.name = "palette"/);
+  assert.match(source, /entry\.value = key/);
+  assert.match(source, /sample\.setAttribute\("aria-hidden", "true"\)/);
+  assert.match(source, /entry\.append\(palettePreview\(key\), title\)/);
+  assert.match(source, /entry\.textContent = t\(text\)/);
+  assert.match(source, /CSS\.supports\("appearance", "base-select"\)/);
+  assert.match(styles, /#palette, #palette::picker\(select\) \{ appearance: base-select; \}/);
+  assert.match(styles, /@media \(forced-colors: active\)[\s\S]*?\.palette-preview, \.palette-fallback \{ display: none/);
+  assert.match(tokens, /:root,\s*\.palette-preview \{/);
+  for (const name of ["high-contrast-dark", "high-contrast-light", "color-vision"]) {
+    assert.ok(css.includes('.palette-preview[data-palette="' + name + '"]'));
+  }
+  for (const metric of ["cpu", "ram", "gpu", "ssd"]) {
+    assert.ok(styles.includes(".palette-swatch." + metric + " { background: var(--" + metric + "-base); }"));
+  }
+});

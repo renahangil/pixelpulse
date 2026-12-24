@@ -192,12 +192,27 @@ function render(): void {
   if (selectedCount >= config.volume_limit && inventory.volumes.some(volume => !volume.system)) panel.append(note("limit"));
 }
 
+// No metric values are displayed here: these decorative swatches only preview theme tokens.
+function palettePreview(palette: Palette): HTMLElement {
+  const sample = node("span");
+  sample.className = "palette-preview";
+  sample.dataset.palette = palette;
+  sample.setAttribute("aria-hidden", "true");
+  for (const metric of ["cpu", "ram", "gpu", "ssd"]) {
+    const swatch = node("span");
+    swatch.className = "palette-swatch " + metric;
+    sample.append(swatch);
+  }
+  return sample;
+}
+
 function renderAccessibility(): void {
   if (!config) { panel.append(note("loading")); return; }
   const value = config.preferences.accessibility;
   panel.append(note("accessibilityNote"));
   const select = node("select");
   select.id = "palette";
+  select.name = "palette";
   select.disabled = busy;
   select.setAttribute("aria-label", t("palette"));
   const label = node("label", t("palette"));
@@ -206,16 +221,41 @@ function renderAccessibility(): void {
     ["default", "paletteDefault"], ["high-contrast-dark", "paletteDark"],
     ["high-contrast-light", "paletteLight"], ["color-vision", "paletteColorVision"],
   ];
+  const rich = CSS.supports("appearance", "base-select") && CSS.supports("selector(::picker(select))");
+  if (rich) {
+    // Native selectedcontent mirrors the selected option without extra event handlers.
+    const button = node("button");
+    button.type = "button";
+    button.append(document.createElement("selectedcontent"));
+    select.append(button);
+  }
+  const fallback = node("div");
+  fallback.className = "palette-fallback";
+  fallback.setAttribute("aria-hidden", "true");
   for (const [key, text] of choices) {
-    const entry = node("option", t(text));
+    const entry = node("option");
     entry.value = key;
     entry.selected = key === value.palette;
+    if (rich) {
+      const title = node("span", t(text));
+      title.className = "palette-option-label";
+      entry.append(palettePreview(key), title);
+    } else {
+      entry.textContent = t(text);
+      const row = node("div");
+      row.className = "palette-fallback-row";
+      const title = node("span", t(text));
+      title.className = "palette-option-label";
+      row.append(palettePreview(key), title);
+      fallback.append(row);
+    }
     select.append(entry);
   }
   select.addEventListener("change", () => {
     void changePreference("set_accessibility", { accessibility: { ...value, palette: select.value } }, "#palette");
   });
   panel.append(label, select);
+  if (!rich) panel.append(fallback);
   const toggles: [keyof Omit<Accessibility, "palette">, TextKey, TextKey][] = [
     ["readable_font", "readableFont", "readableFontNote"],
     ["larger_text", "largerText", "largerTextNote"],

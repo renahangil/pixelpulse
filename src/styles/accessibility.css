@@ -1,4 +1,5 @@
 /* Optional palettes use opaque surfaces; system forced colors always take precedence. */
+.palette-preview[data-palette="high-contrast-dark"],
 :root[data-palette="high-contrast-dark"] {
   --surface-opaque: #101014; --text-primary: #ffffff; --text-secondary: #eeeeee;
   --edge: #b5b5b5; --track-a: #101014; --track-b: #101014; --track-top: #b5b5b5; --track-bottom: #b5b5b5;
@@ -9,6 +10,7 @@
   --a-nav: #101014; --a-select: #22252b; --a-active: #29333f; --a-feedback: #302424;
   --a-focus: #ffdf76; color-scheme: dark;
 }
+.palette-preview[data-palette="high-contrast-light"],
 :root[data-palette="high-contrast-light"] {
   --surface-opaque: #ffffff; --text-primary: #171717; --text-secondary: #292929;
   --edge: #525252; --track-a: #ffffff; --track-b: #ffffff; --track-top: #525252; --track-bottom: #525252;
@@ -19,6 +21,7 @@
   --a-nav: #f5f5f5; --a-select: #ffffff; --a-active: #e5e9ef; --a-feedback: #f9e1df;
   --a-focus: #004ab3; color-scheme: light;
 }
+.palette-preview[data-palette="color-vision"],
 :root[data-palette="color-vision"] {
   --surface-opaque: #25252d; --text-primary: #ffffff; --text-secondary: #e5e5e8;
   --edge: #9696a1; --track-a: #25252d; --track-b: #25252d; --track-top: #9696a1; --track-bottom: #9696a1;

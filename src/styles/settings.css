@@ -48,3 +48,66 @@ dd { margin: 0; }
 .device strong, .device small { display: block; overflow-wrap: anywhere; }
 .device small { color: #aaaab7; }
 select { display: block; margin-top: 7px; max-width: 100%; background: #202028; border: 1px solid var(--edge); border-radius: 4px; padding: 7px 10px; }
+
+/* Decorative miniature samples share the actual theme tokens, not a copied palette table. */
+.palette-preview {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 5px;
+  background: var(--surface-opaque);
+  color: var(--text-primary);
+  border: 1px solid var(--text-secondary);
+  border-radius: 4px;
+}
+.palette-preview::before { content: "Aa"; font: 600 12px/1 system-ui, sans-serif; }
+.palette-swatch { display: block; width: 9px; height: 12px; border-radius: 1px; }
+.palette-swatch.cpu { background: var(--cpu-base); }
+.palette-swatch.ram { background: var(--ram-base); }
+.palette-swatch.gpu { background: var(--gpu-base); }
+.palette-swatch.ssd { background: var(--ssd-base); }
+.palette-option-label { min-width: 0; overflow-wrap: anywhere; }
+#palette { width: 100%; }
+.palette-fallback {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  padding-bottom: 4px;
+}
+.palette-fallback-row { display: flex; align-items: center; gap: 8px; }
+.palette-fallback-row .palette-option-label { font-size: .9em; }
+
+/* Native select remains operable on older WebView2, and forced colors preserve system appearance. */
+@supports (appearance: base-select) and selector(::picker(select)) {
+  @media (forced-colors: none) {
+    #palette, #palette::picker(select) { appearance: base-select; }
+    #palette { align-items: center; background: var(--a-select, #202028); }
+    #palette::picker(select) {
+      background: var(--surface-opaque);
+      color: var(--text-primary);
+      border: 1px solid var(--text-secondary);
+      border-radius: 4px;
+      max-width: 100vw;
+    }
+    #palette option {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      min-height: 36px;
+      padding: 5px 8px;
+      white-space: normal;
+      color: var(--text-primary);
+      border: 1px solid transparent;
+    }
+    #palette option:checked { font-weight: 600; border-color: var(--text-secondary); }
+    #palette option:hover { background: var(--a-active, #2d3440); }
+    #palette option:focus-visible { outline: 2px solid var(--a-focus, var(--cpu-light)); outline-offset: -2px; }
+    #palette option::checkmark { order: 1; margin-inline-start: auto; }
+    /* The selected value stays compact; samples are shown in the opened list. */
+    #palette selectedcontent .palette-preview { display: none; }
+  }
+}
+@media (forced-colors: active) {
+  .palette-preview, .palette-fallback { display: none !important; }
+}
