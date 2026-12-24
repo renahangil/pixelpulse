@@ -109,6 +109,8 @@ export function syncVolumeRows(volumes: readonly Volume[]): void {
       element.setAttribute("aria-valuemax", "100");
       const output = document.createElement("output");
       output.className = "pixel-number";
+      // Keep continuous readings discoverable without automatically announcing every change.
+      output.setAttribute("aria-live", "off");
       output.textContent = "—";
       if (icon) row.append(icon);
       row.append(label, element, output);

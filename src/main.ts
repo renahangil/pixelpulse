@@ -40,6 +40,7 @@ let pinned = false;
 let inside = false;
 let expandTimer: number | undefined;
 let collapseTimer: number | undefined;
+let announcementTimer: number | undefined;
 
 function render(): void {
   if (document.hidden || !latest) return;
@@ -142,7 +143,12 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
     const announcement = document.querySelector("#metric-announcement")!;
     announcement.textContent = "";
-    window.setTimeout(() => { announcement.textContent = metricSummary(latest).join(". "); }, 50);
+    window.clearTimeout(announcementTimer);
+    announcementTimer = window.setTimeout(() => {
+      if (configuration?.preferences.accessibility.announcements) {
+        announcement.textContent = metricSummary(latest).join(". ");
+      }
+    }, 50);
   } else if (event.key === "Escape") {
     pinned = false;
     clearTimers();
@@ -251,6 +257,7 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("pagehide", () => {
   disposed = true;
   clearTimers();
+  window.clearTimeout(announcementTimer);
   resizeRevision += 1;
   unlisten.forEach(stop => stop());
 }, { once: true });

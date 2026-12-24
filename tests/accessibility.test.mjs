@@ -19,7 +19,9 @@ test("all locales contain exactly the same nonempty keys", () => {
 test("Accessibility follows Language, before Version; live regions exist in both surfaces", () => {
   const sections = [...settings.matchAll(/data-section="([^"]+)"/g)].map(m => m[1]);
   assert.deepEqual(sections.slice(-3), ["language", "accessibility", "version"]);
-  for (const html of [settings, read("src/index.html")]) {
+  const island = read("src/index.html");
+  for (const output of island.matchAll(/<output\b[^>]*>/g)) assert.match(output[0], /aria-live="off"/);
+  for (const html of [settings, island]) {
     assert.match(html, /id="metric-announcement"[^>]+role="status"[^>]+aria-atomic="true"/);
   }
 });
