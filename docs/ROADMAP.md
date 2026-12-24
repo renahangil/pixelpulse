@@ -97,3 +97,10 @@ Plan adapter-wide dedicated and shared graphics memory readings in Diagnostics f
 1.2.0, subject to validation on Intel UHD and NVIDIA GT 1030. Version 1.1.0 measures
 GPU activity. Set PIXELPULSE_RELEASE_DATE to the chosen release date (YYYY-MM-DD)
 before building distribution binaries to display the date on the Version screen.
+
+## 1.2.0.0 security checkpoint (F1.1)
+
+- The dependency remediation candidate updates cookie from 0.18.2 to 0.18.4 (RustSec RUSTSEC-2026-0594; patched from 0.18.3). Keep the dependency graph locked and avoid unrelated runtime changes.
+- The prior Windows CI passed nine Rust tests, frontend build, lint, release build and unsigned LocalTest packaging. The default CodeQL check was neutral for the lockfile-only PR, so F1.1 introduces explicit scans for Actions, JavaScript/TypeScript and Rust, RustSec and npm audits, a Windows-target dependency tree/license record, and a signed LocalTest install/launch/remove probe on an ephemeral hosted Windows runner. No release signing credential is used.
+- These are planned validation gates, not successful test claims. Record the results for the exact candidate. An unavailable AppX/interactive desktop on the runner must be reported, not treated as a successful smoke test. Confirm the Dependabot alert on main only after owner-approved merge. Do not relax the existing ruleset, merge, promote a release, or begin F2 before the owner accepts the evidence.
+- Store remains the only binary distribution channel. At the final authorized release, create the version tag and metadata-only GitHub Release without binary assets.
