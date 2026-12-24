@@ -67,7 +67,7 @@ function render(): void {
     useLanguage(config.preferences.language);
     applyAccessibility(config.preferences.accessibility);
   }
-  document.title = t("title");
+  document.title = config?.local_test ? t("title") + " — LOCALTEST" : t("title");
   document.querySelector("nav")?.setAttribute("aria-label", t("title"));
   document.querySelector("#close")?.setAttribute("aria-label", t("close"));
   for (const button of Array.from(navigation)) {
@@ -77,7 +77,7 @@ function render(): void {
     if (key === section) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   }
-  document.querySelector("#section-title")!.textContent = t(section);
+  document.querySelector("#section-title")!.textContent = t(section) + (config?.local_test ? " · LOCALTEST" : "");
   panel.replaceChildren();
 
   if (section === "version" && config) {
@@ -85,7 +85,7 @@ function render(): void {
     const rows = [
       [t("installed"), config.version],
       [t("releaseDate"), config.release_date || t("unreleased")],
-      [t("distribution"), t(config.distribution)],
+      [t("distribution"), t(config.distribution) + (config.local_test ? " · LOCALTEST" : "")],
       [t("architecture"), config.inventory?.architecture || t("na")],
       [t("build"), config.build_id || t("na")],
     ];
@@ -126,7 +126,7 @@ function render(): void {
   }
 
   if (section === "startup") {
-    panel.append(option(t("startupToggle"), t("startupNote"), startup === true, busy || startup === null, enabled => void changeStartup(enabled)));
+    panel.append(option(t("startupToggle"), t(config?.local_test ? "localTestStartup" : "startupNote"), startup === true, busy || startup === null || config?.local_test === true, enabled => void changeStartup(enabled)));
     return;
   }
 

@@ -27,3 +27,12 @@ Report accessibility barriers through [GitHub Issues](https://github.com/renahan
 Contributors must preserve keyboard operation, focus visibility, semantic names and values, system contrast, reduced motion, and text alternatives. Apply [WCAG 2.2](https://www.w3.org/TR/WCAG22/) contrast targets (4.5:1 ordinary text, 3:1 large text and meaningful non-text graphics), test both themes, and distinguish unknown or stale readings from measured zero. Do not represent automated tests as screen-reader certification.
 
 Maintainer: Renahan Gil.
+
+### LocalTest manual validation
+
+Use the isolated standalone launcher described in [Release procedure](docs/RELEASING.md).
+Validate keyboard focus, native palette option names and selection, on-demand
+metric readout, optional announcements, forced colors and readable typography
+with NVDA and Windows Narrator separately. Verify that the production settings
+and Windows startup registration remain unchanged. The result is a manual
+compatibility check, not a blanket WCAG compliance certification.

@@ -129,7 +129,11 @@ pub fn open_settings(app: &AppHandle) -> tauri::Result<()> {
     }
     let window =
         WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
-            .title("PixelPulse")
+            .title(if app.state::<Settings>().local_test() {
+                "PixelPulse - LOCALTEST"
+            } else {
+                "PixelPulse"
+            })
             .inner_size(710.0, 520.0)
             .min_inner_size(480.0, 340.0)
             .decorations(false)

@@ -45,4 +45,5 @@ export interface Configuration {
   build_id: string | null;
   release_date: string | null;
   distribution: "store" | "msix" | "standalone";
+  local_test: boolean;
 }

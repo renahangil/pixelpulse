@@ -70,7 +70,8 @@
     "metricReadout": "Hardware readout",
     "cachedMetricsNote": "Read the latest cached sample. It may be old if sampling is paused. Keyboard: Alt+Tab to PixelPulse, Ctrl+, to open Settings.",
     "readMetrics": "Read latest metrics",
-    "noSnapshot": "No sample is available."
+    "noSnapshot": "No sample is available.",
+    "localTestStartup": "LOCALTEST — Windows startup is disabled; production settings are unchanged."
   },
   "pt-BR": {
     "version": "Versão",
@@ -143,7 +144,8 @@
     "metricReadout": "Leitura do hardware",
     "cachedMetricsNote": "Leia a última amostra do cache. Pode estar desatualizada se a coleta estiver pausada. Teclado: Alt+Tab até o PixelPulse, Ctrl+, para abrir as configurações.",
     "readMetrics": "Ler últimas métricas",
-    "noSnapshot": "Nenhuma amostra disponível."
+    "noSnapshot": "Nenhuma amostra disponível.",
+    "localTestStartup": "LOCALTEST — A inicialização do Windows está bloqueada; as configurações de produção permanecem inalteradas."
   },
   "es": {
     "version": "Versión",
@@ -216,7 +218,8 @@
     "metricReadout": "Lectura del hardware",
     "cachedMetricsNote": "Lee la última muestra en caché. Puede estar desactualizada si el muestreo está en pausa. Teclado: Alt+Tab hasta PixelPulse, Ctrl+, para abrir la configuración.",
     "readMetrics": "Leer últimas métricas",
-    "noSnapshot": "No hay ninguna muestra disponible."
+    "noSnapshot": "No hay ninguna muestra disponible.",
+    "localTestStartup": "LOCALTEST — El inicio de Windows está bloqueado; los ajustes de producción no cambian."
   },
   "de-DE": {
     "version": "Version",
@@ -289,6 +292,7 @@
     "metricReadout": "Hardware-Messwerte",
     "cachedMetricsNote": "Letzte zwischengespeicherte Messung lesen. Bei pausierter Erfassung kann sie veraltet sein. Tastatur: Alt+Tab zu PixelPulse, Strg+, für Einstellungen.",
     "readMetrics": "Letzte Messwerte lesen",
-    "noSnapshot": "Keine Messung verfügbar."
+    "noSnapshot": "Keine Messung verfügbar.",
+    "localTestStartup": "LOCALTEST — Der Windows-Autostart ist gesperrt; die Produktionseinstellungen bleiben unverändert."
   }
 }

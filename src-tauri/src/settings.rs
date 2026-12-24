@@ -76,15 +76,51 @@ pub struct Preferences {
     pub accessibility: Accessibility,
 }
 
+const LOCAL_TEST_DIR: &str = ".pixelpulse-localtest";
+
+/// Explicit opt-in or a dedicated test package identity. A standalone test
+/// must use the isolated WebView2 profile prepared by the launcher.
+pub fn local_test_requested() -> Result<bool, String> {
+    #[cfg(windows)]
+    if windows::ApplicationModel::Package::Current()
+        .and_then(|package| package.Id())
+        .and_then(|id| id.Name())
+        .is_ok_and(|name| name.to_string_lossy() == "PixelPulse.LocalTest")
+    {
+        return Ok(true);
+    }
+    if !std::env::args_os().any(|arg| arg == "--local-test") {
+        return Ok(false);
+    }
+    let expected = std::env::var_os("USERPROFILE")
+        .map(|home| PathBuf::from(home).join(LOCAL_TEST_DIR).join("webview2"))
+        .ok_or("LocalTest requires a user profile")?;
+    let actual = std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").map(PathBuf::from);
+    if actual.as_ref() != Some(&expected) {
+        return Err("Use Start-LocalTest.ps1 for standalone LocalTest".into());
+    }
+    Ok(true)
+}
+
+fn settings_path(home: &Path, local_test: bool) -> PathBuf {
+    let folder = if local_test {
+        LOCAL_TEST_DIR
+    } else {
+        ".pixelpulse"
+    };
+    home.join(folder).join("settings.json")
+}
+
 pub struct Settings {
+    local_test: bool,
     path: Option<PathBuf>,
     prefs: Mutex<Preferences>,
     pub inventory: RwLock<Option<Inventory>>,
 }
 
 impl Settings {
-    pub fn new(home: Option<&Path>) -> Self {
-        let path = home.map(|home| home.join(".pixelpulse").join("settings.json"));
+    pub fn new(home: Option<&Path>, local_test: bool) -> Self {
+        let path = home.map(|home| settings_path(home, local_test));
         let prefs: Preferences = path
             .as_ref()
             .and_then(|path| match fs::read(path) {
@@ -100,10 +136,15 @@ impl Settings {
             .unwrap_or_default();
 
         Self {
+            local_test,
             path,
             prefs: Mutex::new(prefs),
             inventory: RwLock::new(None),
         }
+    }
+
+    pub fn local_test(&self) -> bool {
+        self.local_test
     }
 
     pub fn preferences(&self) -> Preferences {
@@ -166,6 +207,62 @@ fn save(path: &Path, preferences: &Preferences) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_test_uses_separate_settings_path() {
+        let home = Path::new("profile");
+        assert_eq!(
+            settings_path(home, false),
+            home.join(".pixelpulse").join("settings.json")
+        );
+        assert_eq!(
+            settings_path(home, true),
+            home.join(LOCAL_TEST_DIR).join("settings.json")
+        );
+        assert_ne!(settings_path(home, true), settings_path(home, false));
+    }
+
+    #[test]
+    fn local_test_persistence_does_not_change_production() {
+        let home = std::env::temp_dir().join(format!(
+            "pixelpulse-isolation-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&home).unwrap();
+        let production = Settings::new(Some(&home), false);
+        production
+            .update(|prefs| {
+                prefs.accessibility.palette = Palette::HighContrastDark;
+                Ok(())
+            })
+            .unwrap();
+        let original = fs::read(settings_path(&home, false)).unwrap();
+        let test = Settings::new(Some(&home), true);
+        assert_eq!(test.preferences().accessibility.palette, Palette::Default);
+        test.update(|prefs| {
+            prefs.accessibility.palette = Palette::ColorVision;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(fs::read(settings_path(&home, false)).unwrap(), original);
+        assert_eq!(
+            Settings::new(Some(&home), true)
+                .preferences()
+                .accessibility
+                .palette,
+            Palette::ColorVision
+        );
+        for mode in [false, true] {
+            let path = settings_path(&home, mode);
+            fs::remove_file(&path).unwrap();
+            fs::remove_dir(path.parent().unwrap()).unwrap();
+        }
+        fs::remove_dir(&home).unwrap();
+    }
 
     #[test]
     fn legacy_preferences_keep_defaults() {

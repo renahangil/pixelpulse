@@ -46,3 +46,24 @@ Build from that exact tag in a clean checkout; verify the source revision and pa
 In **Releases → Draft a new release**, select the approved tag, use the title **PixelPulse 1.2.0.0** for the planned release, and write accurate English release notes. Mark it Latest only after approval. Do not upload executables, MSIX files or firmware archives. GitHub's automatically generated source archives remain available. The Microsoft Store is the sole binary distribution channel. Verify the public listing before announcing the update.
 
 [Managing GitHub releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
+
+## 5. Isolated interactive accessibility validation (LocalTest)
+
+Use the exact reviewed Windows CI candidate, not the installed Store executable.
+Extract the Actions archive into a separate directory and exit any running
+PixelPulse normally. From PowerShell in the extracted archive:
+
+```powershell
+./scripts/Start-LocalTest.ps1 -Executable ./src-tauri/target/release/pixelpulse.exe
+```
+
+The launcher refuses to run alongside another PixelPulse process and sets a
+child-only WebView2 user data folder under `%USERPROFILE%\.pixelpulse-localtest\webview2`.
+The standalone application requires this folder for explicit LocalTest mode.
+The LocalTest MSIX identity also selects separate native preferences.
+Both modes use `%USERPROFILE%\.pixelpulse-localtest\settings.json` for preferences
+and block both reads and changes of Windows startup registration.
+The Settings heading and distribution identify LocalTest. Do not install the
+test MSIX or trust a test certificate on the production machine for this
+procedure. Exit the candidate normally before reopening the Store version.
+No additional configuration is required in a normal Store deployment.

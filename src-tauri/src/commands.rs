@@ -104,6 +104,7 @@ pub struct Configuration {
     build_id: Option<&'static str>,
     release_date: Option<&'static str>,
     distribution: &'static str,
+    local_test: bool,
 }
 
 #[tauri::command]
@@ -130,6 +131,7 @@ pub fn get_settings(
         build_id: option_env!("PIXELPULSE_REVISION"),
         release_date: option_env!("PIXELPULSE_RELEASE_DATE"),
         distribution,
+        local_test: settings.local_test(),
     })
 }
 
@@ -237,6 +239,10 @@ pub async fn set_startup(window: WebviewWindow, enabled: bool) -> Result<bool, S
 
 async fn startup_change(window: WebviewWindow, enabled: Option<bool>) -> Result<bool, String> {
     settings_only(&window)?;
+    if let Some(result) = local_test_startup_guard(window.state::<Settings>().local_test(), enabled)
+    {
+        return result;
+    }
     tauri::async_runtime::spawn_blocking(move || crate::startup::update(enabled))
         .await
         .map_err(|error| error.to_string())?
@@ -271,4 +277,35 @@ fn settings_only(window: &WebviewWindow) -> Result<(), String> {
     (window.label() == "settings")
         .then_some(())
         .ok_or_else(|| "Settings window required".into())
+}
+
+fn local_test_startup_guard(
+    local_test: bool,
+    enabled: Option<bool>,
+) -> Option<Result<bool, String>> {
+    if !local_test {
+        return None;
+    }
+    Some(match enabled {
+        None => Ok(false),
+        Some(_) => Err("Windows startup is disabled in LocalTest".into()),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_test_never_accesses_windows_startup() {
+        assert_eq!(local_test_startup_guard(true, None), Some(Ok(false)));
+        assert!(local_test_startup_guard(true, Some(true)).unwrap().is_err());
+        assert!(
+            local_test_startup_guard(true, Some(false))
+                .unwrap()
+                .is_err()
+        );
+        assert!(local_test_startup_guard(false, None).is_none());
+        assert!(local_test_startup_guard(false, Some(true)).is_none());
+    }
 }

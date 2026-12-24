@@ -38,6 +38,13 @@ jobs:
         run: npm ci
       - name: Test accessibility contracts
         run: node --test tests/accessibility.test.mjs
+      - name: Validate LocalTest launcher syntax
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'scripts/Start-LocalTest.ps1').Path, [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { throw ($errors | Out-String) }
       - name: Build frontend
         run: npm run build
       - name: Check Rust formatting
@@ -67,6 +74,7 @@ jobs:
           path: |
             src-tauri/target/msix/*.msix
             src-tauri/target/release/pixelpulse.exe
+            scripts/Start-LocalTest.ps1
             src-tauri/target/release/examples/coletor_cli.exe
           if-no-files-found: error
           retention-days: 14

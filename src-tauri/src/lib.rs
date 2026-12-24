@@ -12,6 +12,13 @@ use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let local_test = match settings::local_test_requested() {
+        Ok(mode) => mode,
+        Err(error) => {
+            eprintln!("[LocalTest] {error}");
+            return;
+        }
+    };
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
@@ -43,10 +50,14 @@ pub fn run() {
                 });
             }
         })
-        .setup(|app| {
+        .setup(move |app| {
             app.manage(settings::Settings::new(
                 app.path().home_dir().ok().as_deref(),
+                local_test,
             ));
+            if let Some(window) = app.get_webview_window("main").filter(|_| local_test) {
+                window.set_title("PixelPulse - LOCALTEST")?;
+            }
             let (state, changes) = AppState::new_with_receiver();
             app.manage(state.clone());
             app.manage(window::initialize(app.handle(), state.clone())?);
