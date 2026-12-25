@@ -23,7 +23,7 @@ pub enum Language {
 }
 
 impl Language {
-    pub fn menu(self) -> (&'static str, &'static str) {
+    pub fn text(self, key: &str, fallback: &'static str) -> &'static str {
         static CATALOG: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
         let catalog = CATALOG.get_or_init(|| {
             serde_json::from_str(
@@ -37,14 +37,7 @@ impl Language {
             Self::Spanish => "es",
             Self::German => "de-DE",
         };
-        (
-            catalog[locale]["title"]
-                .as_str()
-                .unwrap_or("System Diagnostics"),
-            catalog[locale]["exit"]
-                .as_str()
-                .unwrap_or("Exit PixelPulse"),
-        )
+        catalog[locale][key].as_str().unwrap_or(fallback)
     }
 }
 
@@ -74,6 +67,7 @@ pub struct Preferences {
     pub language: Language,
     pub volumes: Vec<String>,
     pub accessibility: Accessibility,
+    pub hide_taskbar: bool,
 }
 
 const LOCAL_TEST_DIR: &str = ".pixelpulse-localtest";
@@ -207,6 +201,19 @@ fn save(path: &Path, preferences: &Preferences) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn taskbar_visibility_defaults_and_roundtrips() {
+        let legacy: Preferences = serde_json::from_str("{}").unwrap();
+        assert!(!legacy.hide_taskbar);
+        let prefs = Preferences {
+            hide_taskbar: true,
+            ..legacy
+        };
+        let restored: Preferences =
+            serde_json::from_str(&serde_json::to_string(&prefs).unwrap()).unwrap();
+        assert!(restored.hide_taskbar);
+    }
 
     #[test]
     fn local_test_uses_separate_settings_path() {

@@ -2,7 +2,7 @@ use crate::{
     cache::{AppState, Mode},
     collectors::{Inventory, Snapshot},
     settings::{Accessibility, Language, Preferences, Settings},
-    window,
+    tray, window,
 };
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
@@ -75,6 +75,7 @@ pub fn get_glass_diagnostics(window: WebviewWindow) -> window::GlassDiagnostics 
 }
 
 pub const EXIT_MENU_ID: &str = "encerrar-pixelpulse";
+pub const READ_MENU_ID: &str = "read-metrics";
 pub const SETTINGS_MENU_ID: &str = "system-diagnostics";
 
 #[tauri::command]
@@ -84,12 +85,30 @@ pub async fn open_context_menu(
 ) -> Result<(), String> {
     use tauri::menu::{Menu, MenuItem};
     island_only(&window)?;
-    let (diagnostics, exit) = settings.preferences().language.menu();
+    let language = settings.preferences().language;
     let menu = (|| {
-        let diagnostics =
-            MenuItem::with_id(&window, SETTINGS_MENU_ID, diagnostics, true, None::<&str>)?;
-        let exit = MenuItem::with_id(&window, EXIT_MENU_ID, exit, true, None::<&str>)?;
-        Menu::with_items(&window, &[&diagnostics, &exit])
+        let diagnostics = MenuItem::with_id(
+            &window,
+            SETTINGS_MENU_ID,
+            language.text("settingsMenu", "Settings"),
+            true,
+            None::<&str>,
+        )?;
+        let exit = MenuItem::with_id(
+            &window,
+            EXIT_MENU_ID,
+            language.text("exit", "Exit PixelPulse"),
+            true,
+            None::<&str>,
+        )?;
+        let read = MenuItem::with_id(
+            &window,
+            READ_MENU_ID,
+            language.text("readMetrics", "Read latest metrics"),
+            true,
+            None::<&str>,
+        )?;
+        Menu::with_items(&window, &[&diagnostics, &read, &exit])
     })()
     .map_err(|error: tauri::Error| error.to_string())?;
     window.popup_menu(&menu).map_err(|error| error.to_string())
@@ -105,6 +124,8 @@ pub struct Configuration {
     release_date: Option<&'static str>,
     distribution: &'static str,
     local_test: bool,
+    tray_available: bool,
+    taskbar_hidden: bool,
 }
 
 #[tauri::command]
@@ -132,6 +153,8 @@ pub fn get_settings(
         release_date: option_env!("PIXELPULSE_RELEASE_DATE"),
         distribution,
         local_test: settings.local_test(),
+        tray_available: tray::available(&app),
+        taskbar_hidden: tray::hidden(&app),
     })
 }
 
@@ -147,8 +170,21 @@ pub async fn set_language(
         value.language = language;
         Ok(())
     })?;
+    tray::refresh_language(&app, language);
     let _ = app.emit("preferences-changed", &next);
     Ok(next)
+}
+
+#[tauri::command]
+pub async fn set_taskbar_hidden(
+    window: WebviewWindow,
+    app: AppHandle,
+    hidden: bool,
+) -> Result<Preferences, String> {
+    settings_only(&window)?;
+    tauri::async_runtime::spawn_blocking(move || tray::set_hidden(&app, hidden))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

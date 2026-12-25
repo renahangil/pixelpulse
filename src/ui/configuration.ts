@@ -5,6 +5,7 @@ export interface Preferences {
   language: Language;
   volumes: string[];
   accessibility: Accessibility;
+  hide_taskbar: boolean;
 }
 
 export interface Volume {
@@ -46,4 +47,6 @@ export interface Configuration {
   release_date: string | null;
   distribution: "store" | "msix" | "standalone";
   local_test: boolean;
+  tray_available: boolean;
+  taskbar_hidden: boolean;
 }

@@ -22,13 +22,13 @@ export function applyAccessibility(value: Accessibility): void {
 export function metricSummary(snapshot: Snapshot | null): string[] {
   const format = (value: number | null | undefined): string =>
     value == null || !Number.isFinite(value) || value < 0 || value > 100
-      ? t("na") : `${Math.round(value)}%`;
+      ? t("na") : new Intl.NumberFormat(document.documentElement.lang, { style: "percent", maximumFractionDigits: 0 }).format(value / 100);
   if (!snapshot) return [t("noSnapshot")];
   return [
-    `CPU: ${format(snapshot.cpu_percent)}`,
-    `RAM: ${format(snapshot.ram_percent)}`,
-    `${snapshot.gpu?.integrated === true ? "iGPU" : "GPU"}: ${format(snapshot.gpu?.usage_percent)}`,
-    `${snapshot.system_volume || t("disk")}: ${format(snapshot.disk?.used_percent)}`,
-    ...snapshot.volumes.map(volume => `${volume.letter}: ${format(volume.usage?.used_percent)}`),
+    `${t("metricCpu")}: ${format(snapshot.cpu_percent)}`,
+    `${t("metricRam")}: ${format(snapshot.ram_percent)}`,
+    `${t(snapshot.gpu?.integrated === true ? "metricIntegratedGpu" : "metricGpu")}: ${format(snapshot.gpu?.usage_percent)}`,
+    `${t("metricStorage")} ${snapshot.system_volume?.replace(/[\\:]/g, "") || ""}: ${format(snapshot.disk?.used_percent)}`,
+    ...snapshot.volumes.map(volume => `${t("metricStorage")} ${volume.letter.replace(/[\\:]/g, "")}: ${format(volume.usage?.used_percent)}`),
   ];
 }

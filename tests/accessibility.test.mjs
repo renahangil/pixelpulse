@@ -20,7 +20,11 @@ test("Accessibility follows Language, before Version; live regions exist in both
   const sections = [...settings.matchAll(/data-section="([^"]+)"/g)].map(m => m[1]);
   assert.deepEqual(sections.slice(-3), ["language", "accessibility", "version"]);
   const island = read("src/index.html");
-  for (const output of island.matchAll(/<output\b[^>]*>/g)) assert.match(output[0], /aria-live="off"/);
+  assert.match(island, /id="summary" aria-hidden="true"/);
+  assert.match(island, /class="metrics" aria-hidden="true"/);
+  assert.match(island, /id="accessible-readout"[^>]+aria-live="off"/);
+  assert.doesNotMatch(island, /role="progressbar"|<output\b/);
+  assert.doesNotMatch(read("src/ui/metrics.ts"), /aria-valuenow|role", "progressbar/);
   for (const html of [settings, island]) {
     assert.match(html, /id="metric-announcement"[^>]+role="status"[^>]+aria-atomic="true"/);
   }
@@ -74,4 +78,26 @@ test("palette previews retain native options, accessible labels and feature fall
   for (const metric of ["cpu", "ram", "gpu", "ssd"]) {
     assert.ok(styles.includes(".palette-swatch." + metric + " { background: var(--" + metric + "-base); }"));
   }
+});
+
+
+test("explicit readout is separate from render and offers a native menu route", () => {
+  const main = read("src/main.ts");
+  assert.match(main, /event.key.toLowerCase\(\) === "m" && event.ctrlKey && event.shiftKey/);
+  assert.match(main, /listen\("read-metrics-requested"/);
+  assert.doesNotMatch(main.match(/function render\(\): void \{[^}]*\}/)[0], /updateAccessibleSnapshot|requestReadout|announcement/);
+  assert.match(read("src-tauri/src/commands.rs"), /READ_MENU_ID/);
+  for (const locale of Object.values(catalog)) assert.ok(locale.metricCpu && locale.metricRam && locale.metricGpu);
+});
+test("reduce motion disables reveal and animated resizing; German retains the pixel typeface", () => {
+  assert.match(css, /data-reduced-motion\] #island #details \{ animation: none; \}/);
+  assert.match(read("src/main.ts"), /reduced_motion \|\| matchMedia\("\(prefers-reduced-motion: reduce\)"\).matches \? 0 : 155/);
+  assert.doesNotMatch(css, /:lang\(de\)[^{]*\{[^}]*font-family:/);
+});
+test("General keeps the taskbar preference optional and tray recovery in place", () => {
+  assert.match(settings, /data-section="general"/);
+  const tray = read("src-tauri/src/tray.rs");
+  assert.ok(tray.indexOf(".build(app)?") < tray.indexOf("set_skip_taskbar(true)"));
+  assert.match(tray, /set_skip_taskbar\(false\)/);
+  assert.match(read("src-tauri/src/settings.rs"), /pub hide_taskbar: bool/);
 });

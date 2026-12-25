@@ -22,7 +22,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   background: var(--surface-opaque);
 }
 .top { display: flex; align-items: center; justify-content: space-between; padding: 0 12px 0 16px; border-bottom: 1px solid var(--edge); }
-.wordmark, nav button, h1, h2 { font-family: Silkscreen, monospace; font-weight: 400; }
+.wordmark, nav button, h1, h2 { font-family: Silkscreen, system-ui, sans-serif; font-weight: 400; }
 .wordmark { letter-spacing: 1px; font-size: 13px; }
 #close { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 4px; background: transparent; cursor: pointer; font-size: 24px; line-height: 1; }
 #close:hover { background: #50343a; }
@@ -82,7 +82,10 @@ select { display: block; margin-top: 7px; max-width: 100%; background: #202028; 
 @supports (appearance: base-select) and selector(::picker(select)) {
   @media (forced-colors: none) {
     #palette, #palette::picker(select) { appearance: base-select; }
-    #palette { align-items: center; background: var(--a-select, #202028); }
+    #palette { display: flex; align-items: center; gap: 8px; background: var(--a-select, #202028); }
+    #palette > button { display: flex; align-items: center; flex: 1; min-width: 0; text-align: start; }
+    #palette selectedcontent { min-width: 0; }
+    #palette::picker-icon { margin-inline-start: auto; flex: none; }
     #palette::picker(select) {
       background: var(--surface-opaque);
       color: var(--text-primary);

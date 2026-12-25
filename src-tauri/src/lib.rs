@@ -3,12 +3,13 @@ pub mod collectors;
 mod commands;
 mod settings;
 mod startup;
+mod tray;
 mod window;
 #[cfg(windows)]
 mod z_order;
 
 use cache::{AppState, sampler::Sampler};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -31,6 +32,7 @@ pub fn run() {
             commands::get_settings,
             commands::set_language,
             commands::set_accessibility,
+            commands::set_taskbar_hidden,
             commands::open_settings,
             commands::set_volume,
             commands::get_startup,
@@ -41,6 +43,20 @@ pub fn run() {
         .on_menu_event(|app, event| {
             if event.id().as_ref() == commands::EXIT_MENU_ID {
                 app.exit(0);
+            } else if event.id().as_ref() == commands::READ_MENU_ID {
+                let _ = app.emit_to("main", "read-metrics-requested", ());
+            } else if event.id().as_ref() == tray::FOCUS_ID {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+            } else if event.id().as_ref() == tray::TASKBAR_ID {
+                let app = app.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    if let Err(error) = tray::set_hidden(&app, !tray::hidden(&app)) {
+                        eprintln!("[tray] {error}");
+                    }
+                });
             } else if event.id().as_ref() == commands::SETTINGS_MENU_ID {
                 let app = app.clone();
                 tauri::async_runtime::spawn_blocking(move || {
@@ -58,6 +74,7 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main").filter(|_| local_test) {
                 window.set_title("PixelPulse - LOCALTEST")?;
             }
+            tray::initialize(app.handle());
             let (state, changes) = AppState::new_with_receiver();
             app.manage(state.clone());
             app.manage(window::initialize(app.handle(), state.clone())?);

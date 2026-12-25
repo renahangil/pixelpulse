@@ -155,7 +155,23 @@ pub fn open_settings(app: &AppHandle) -> tauri::Result<()> {
         ))?;
     }
     #[cfg(windows)]
-    let _ = request_small_corners(&window);
+    {
+        let app = app.clone();
+        window.on_window_event(move |event| {
+            let suspended = match event {
+                WindowEvent::Focused(focused) => *focused,
+                WindowEvent::Destroyed => false,
+                _ => return,
+            };
+            if let Some(island) = app.get_webview_window("main")
+                && let Ok(hwnd) = island.hwnd()
+                && let Err(error) = super::z_order::set_suspended(hwnd, suspended)
+            {
+                eprintln!("[settings] {error}");
+            }
+        });
+        let _ = request_small_corners(&window);
+    }
     window.show()?;
     window.set_focus()
 }

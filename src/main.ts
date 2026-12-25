@@ -52,8 +52,8 @@ function renderInteraction(): void {
   if (summary) summary.hidden = appliedMode === "Expanded";
   const label = t(pinned ? "pinned" : "unpinned");
   if (hint) hint.textContent = t(INTERACTION_MODE === "hover-click" ? "hint" : "hintClick");
-  island?.setAttribute("aria-label", t("island"));
-  summary?.setAttribute("aria-label", t("highest"));
+  if (island?.getAttribute("aria-label") !== t("island")) island?.setAttribute("aria-label", t("island"));
+  document.querySelector("#accessible-readout")?.setAttribute("aria-label", t("metricReadout"));
   if (pinState && pinState.textContent !== label) pinState.textContent = label;
   render();
 }
@@ -72,7 +72,7 @@ async function syncMode(): Promise<void> {
       await readLatest();
       renderInteraction();
     }
-    if (status) status.textContent = t("ready");
+    if (status && status.textContent !== t("ready")) status.textContent = t("ready");
   } catch (error) {
     console.error(error);
     desiredMode = appliedMode;
@@ -127,6 +127,41 @@ island?.addEventListener("mouseleave", () => {
   }
 });
 
+// The continuously changing graphics are visual-only. Offer a stable,
+// equivalent snapshot when a user enters the island or requests a readout.
+function updateAccessibleSnapshot(): string[] {
+  const items = metricSummary(latest);
+  const list = document.querySelector("#metric-snapshot")!;
+  list.replaceChildren(...items.map(item => {
+    const row = document.createElement("li");
+    row.textContent = item;
+    return row;
+  }));
+  return items;
+}
+
+let readoutRevision = 0;
+async function requestReadout(): Promise<void> {
+  const revision = ++readoutRevision;
+  await readLatest();
+  if (disposed || revision !== readoutRevision) return;
+  const items = updateAccessibleSnapshot();
+  const announcement = document.querySelector("#metric-announcement")!;
+  announcement.textContent = "";
+  window.clearTimeout(announcementTimer);
+  if (configuration?.preferences.accessibility.announcements) {
+    announcementTimer = window.setTimeout(() => {
+      if (configuration?.preferences.accessibility.announcements && revision === readoutRevision) {
+        announcement.textContent = items.join(". ");
+      }
+    }, 50);
+  }
+}
+
+island?.addEventListener("focus", () => {
+  updateAccessibleSnapshot();
+});
+window.addEventListener("focus", () => { updateAccessibleSnapshot(); });
 island?.addEventListener("click", togglePin);
 island?.addEventListener("contextmenu", (event) => {
   event.preventDefault();
@@ -135,20 +170,15 @@ island?.addEventListener("contextmenu", (event) => {
   });
 });
 window.addEventListener("keydown", (event) => {
-  if ((event.ctrlKey && event.key === ",") || (event.shiftKey && event.key === "F10") || event.key === "ContextMenu") {
+  if (event.ctrlKey && event.key === ",") {
     event.preventDefault();
     void invoke("open_settings").catch(console.error);
-  } else if (event.key.toLowerCase() === "r" && !event.ctrlKey && !event.altKey && !event.metaKey
-      && configuration?.preferences.accessibility.announcements) {
+  } else if ((event.shiftKey && event.key === "F10") || event.key === "ContextMenu") {
     event.preventDefault();
-    const announcement = document.querySelector("#metric-announcement")!;
-    announcement.textContent = "";
-    window.clearTimeout(announcementTimer);
-    announcementTimer = window.setTimeout(() => {
-      if (configuration?.preferences.accessibility.announcements) {
-        announcement.textContent = metricSummary(latest).join(". ");
-      }
-    }, 50);
+    void invoke("open_context_menu").catch(console.error);
+  } else if (event.key.toLowerCase() === "m" && event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey) {
+    event.preventDefault();
+    if (!event.repeat) void requestReadout().catch(console.error);
   } else if (event.key === "Escape") {
     pinned = false;
     clearTimers();
@@ -172,6 +202,7 @@ async function start(): Promise<void> {
       configuration.preferences = payload;
       applyConfiguration(true);
     }));
+    unlisten.push(await listen("read-metrics-requested", () => void requestReadout().catch(console.error)));
     unlisten.push(await listen("inventory-ready", () => void readConfiguration().catch(console.error)));
     if (disposed) { unlisten.forEach(stop => stop()); return; }
     await readConfiguration();
@@ -181,6 +212,7 @@ async function start(): Promise<void> {
     await invoke("set_mode", { mode: "Collapsed" });
     await syncVisibility();
     ready = true;
+    updateAccessibleSnapshot();
     renderInteraction();
     await syncMode();
   } catch (error) {
@@ -203,7 +235,7 @@ function applyConfiguration(animate: boolean): void {
     .slice(0, volume_limit);
   syncVolumeRows(selected);
   renderInteraction();
-  if (ready && status) status.textContent = t("ready");
+  if (ready && status && status.textContent !== t("ready")) status.textContent = t("ready");
   if (animate && selected.length !== currentVolumeCount && appliedMode === "Expanded") {
     void animateHeight(230 + 36 * selected.length).catch(console.error);
   }

@@ -81,5 +81,7 @@ nav button { overflow-wrap: anywhere; flex-shrink: 0; }
   :root nav button[aria-current="page"] { border: 2px solid Highlight; }
 }
 
-/* The bundled Latin pixel font does not reliably support all glyphs. */
-:root:lang(de) :is(.pixel-label, .pixel-number, nav button, h1, h2) { font-family: system-ui, sans-serif; }
+/* German uses the same pixel font; long labels have room to wrap and
+   unsupported individual glyphs use the system fallback. */
+:root:lang(de):not([data-larger-text]) .layout { grid-template-columns: minmax(190px, 29%) minmax(0, 1fr); }
+:root:lang(de) nav button span { overflow-wrap: anywhere; }

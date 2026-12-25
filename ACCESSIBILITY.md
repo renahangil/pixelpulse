@@ -4,13 +4,15 @@ PixelPulse targets WCAG 2.2 Level AA where applicable to its desktop WebView2 in
 
 ## Current implementation (1.2.0.0 candidate)
 
-Keyboard navigation, native controls, labels, progress values and accessible Settings remain available regardless of optional visual settings. Optional preferences start off, with the original palette as default. The Accessibility page follows Language.
+Keyboard navigation, native controls, labels, a stable text alternative for the hardware meters and accessible Settings remain available regardless of optional visual settings. Optional preferences start off, with the original palette as default. The Accessibility page follows Language.
 
 - High-contrast dark/light and a color-vision-friendly palette (numeric labels and patterns; color is not the only signal). The native palette selector shows a decorative sample of text, surface and metric colors in each option on supported WebView2 runtimes. Older runtimes retain a native text selector with a separate visual sample list. Windows forced-colors mode suppresses samples. Switching palettes still requires selection; opening the list does not change preferences.
 - System-font option, larger text, reduced motion, and Windows forced-colors support.
-- Press Alt+Tab to find PixelPulse without changing its startup focus behavior. Enter/Space pins or unpins the focused island; Escape unpins; Ctrl+, or Shift+F10 opens Settings. Settings is navigable with Tab/Shift+Tab and native controls.
+- Press Alt+Tab to find PixelPulse without changing its startup focus behavior. Enter/Space pins or unpins the focused island; Escape unpins; Ctrl+, opens Settings; Shift+F10 opens the island context menu. Settings is navigable with Tab/Shift+Tab and native controls.
 - Under Accessibility, select Read latest metrics to inspect the latest cached hardware sample in a text list. It is not an independent collector; the cache can be old when sampling is paused. Unknown values are N/A, not zero.
-- Turn on on-demand announcements if desired. The explicit Read action or R on the focused island updates a screen-reader live region. No automatic continuous speech or forced focus. This uses the WebView2 accessibility tree exposed to Windows; no NVDA-specific integration, add-on, or speech driver is required.
+- Turn on on-demand announcements if desired. The explicit Read action, Ctrl+Shift+M on the focused island, or Read latest metrics in the native island context menu updates a screen-reader live region. Visual meters are excluded from the accessibility tree so changing samples do not trigger continuous screen-reader speech. The equivalent complete text snapshot updates on focus or an explicit request, independently of the optional live announcement. No automatic continuous speech or forced focus is intended. This uses the WebView2 accessibility tree exposed to Windows; no NVDA-specific integration, add-on, or speech driver is required.
+
+- General includes Startup and the optional taskbar visibility setting. The taskbar icon is visible by default; the native tray remains available to restore it, open Settings or exit. If the tray cannot initialize, the taskbar remains visible.
 
 ## Validation status
 

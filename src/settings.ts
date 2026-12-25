@@ -5,7 +5,7 @@ import type { Configuration, Gpu, Preferences } from "./ui/configuration";
 import { applyAccessibility, metricSummary, type Accessibility, type Palette } from "./ui/accessibility";
 import type { Snapshot } from "./ui/metrics";
 
-type Section = "diagnostics" | "devices" | "startup" | "language" | "accessibility" | "version";
+type Section = "diagnostics" | "devices" | "general" | "language" | "accessibility" | "version";
 const panel = document.querySelector<HTMLElement>("#panel")!;
 const feedback = document.querySelector<HTMLElement>("#feedback")!;
 const navigation = document.querySelectorAll<HTMLButtonElement>("nav button");
@@ -125,8 +125,15 @@ function render(): void {
     return;
   }
 
-  if (section === "startup") {
+  if (section === "general") {
+    panel.append(node("h2", t("startup")));
     panel.append(option(t("startupToggle"), t(config?.local_test ? "localTestStartup" : "startupNote"), startup === true, busy || startup === null || config?.local_test === true, enabled => void changeStartup(enabled)));
+    panel.append(node("h2", t("windowTray")));
+    const row = option(t("showTaskbar"), t(config?.tray_available ? "trayNote" : "trayUnavailable"), !config?.taskbar_hidden, busy || !config?.tray_available, checked => {
+      void changePreference("set_taskbar_hidden", { hidden: !checked }, "#show-taskbar");
+    });
+    row.querySelector("input")!.id = "show-taskbar";
+    panel.append(row);
     return;
   }
 
@@ -304,8 +311,12 @@ async function changePreference(command: string, args: Record<string, unknown>, 
   render();
   try {
     config.preferences = await invoke<Preferences>(command, args);
+    if (command === "set_taskbar_hidden") config.taskbar_hidden = config.preferences.hide_taskbar;
   } catch (error) {
     console.error(error);
+    if (command === "set_taskbar_hidden") {
+      try { config = await invoke<Configuration>("get_settings"); } catch (refreshError) { console.error(refreshError); }
+    }
     showError("error");
   } finally {
     busy = false;
@@ -324,9 +335,9 @@ async function readStartup(): Promise<void> {
   } catch (error) {
     if (revision !== startupRevision) return;
     console.error(error);
-    if (section === "startup") showError("startupError");
+    if (section === "general") showError("startupError");
   }
-  if (section === "startup") render();
+  if (section === "general") render();
 }
 
 async function changeStartup(enabled: boolean): Promise<void> {
@@ -347,12 +358,12 @@ async function changeStartup(enabled: boolean): Promise<void> {
   } finally {
     busy = false;
     if (failed) {
-      if (section === "startup") showError("startupError");
+      if (section === "general") showError("startupError");
       await readStartup();
     } else {
       render();
     }
-    if (section === "startup") panel.querySelector<HTMLInputElement>("input")?.focus();
+    if (section === "general") panel.querySelector<HTMLInputElement>("input")?.focus();
   }
 }
 
@@ -365,11 +376,21 @@ for (const button of Array.from(navigation)) button.addEventListener("click", ()
   section = button.dataset.section as Section;
   showError();
   render();
-  if (section === "startup") void readStartup();
+  if (section === "general") void readStartup();
 });
 const close = () => void invoke("close_settings").catch(console.error);
 document.querySelector("#close")?.addEventListener("click", close);
 window.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
-window.addEventListener("focus", () => { if (section === "startup") void readStartup(); });
+window.addEventListener("focus", () => { if (section === "general") void readStartup(); });
+void listen<Preferences>("preferences-changed", ({ payload }) => {
+  if (!config || busy) return;
+  config.preferences = payload;
+  config.taskbar_hidden = config.tray_available && payload.hide_taskbar;
+  if (section === "general") {
+    const focused = document.activeElement?.id;
+    render();
+    if (focused) document.getElementById(focused)?.focus();
+  }
+}).catch(console.error);
 void listen("inventory-ready", () => { void load(); }).then(() => load()).catch(console.error);
 render();
