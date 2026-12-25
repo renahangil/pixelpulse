@@ -101,3 +101,21 @@ test("General keeps the taskbar preference optional and tray recovery in place",
   assert.match(tray, /set_skip_taskbar\(false\)/);
   assert.match(read("src-tauri/src/settings.rs"), /pub hide_taskbar: bool/);
 });
+
+test("explicit native readout restores focus, waits for the popup and announces only once", () => {
+  const main = read("src/main.ts");
+  const native = read("src-tauri/src/lib.rs");
+  assert.match(main, /await Promise\.race\(\[/);
+  assert.match(main, /document\.hasFocus\(\) && !document.hidden/);
+  assert.match(main, /origin === "menu" && !await waitForMenuFocus\(revision\)/);
+  assert.match(main, /MENU_FOCUS_TIMEOUT_MS = 1500/);
+  assert.match(main, /origin === "menu" \? MENU_ANNOUNCEMENT_DELAY_MS : 50/);
+  assert.match(native, /READ_MENU_ID[\s\S]*?window.set_focus\(\)[\s\S]*?emit_to\("main", "read-metrics-requested"/);
+});
+test("comma shortcut is spelled out in every spoken locale", () => {
+  const words = {"en-US":"Control plus comma","pt-BR":"Control mais vírgula","es":"Control más coma","de-DE":"Strg plus Komma"};
+  for (const [locale, word] of Object.entries(words)) {
+    assert.ok(catalog[locale].island.includes(word));
+    assert.ok(catalog[locale].cachedMetricsNote.includes(word));
+  }
+});

@@ -44,7 +44,14 @@ pub fn run() {
             if event.id().as_ref() == commands::EXIT_MENU_ID {
                 app.exit(0);
             } else if event.id().as_ref() == commands::READ_MENU_ID {
-                let _ = app.emit_to("main", "read-metrics-requested", ());
+                // Explicit native menu action: return focus to the island before
+                // its webview announces. The webview waits for actual focus.
+                if let Some(window) = app.get_webview_window("main") {
+                    if let Err(error) = window.set_focus() {
+                        eprintln!("[readout] {error}");
+                    }
+                    let _ = app.emit_to("main", "read-metrics-requested", ());
+                }
             } else if event.id().as_ref() == tray::FOCUS_ID {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.show();

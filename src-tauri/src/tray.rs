@@ -9,6 +9,7 @@ use std::sync::{
 };
 use tauri::{
     AppHandle, Emitter, Manager, Wry,
+    image::Image,
     menu::{CheckMenuItem, Menu, MenuItem},
     tray::{TrayIcon, TrayIconBuilder},
 };
@@ -24,6 +25,31 @@ struct TrayState {
     exit: MenuItem<Wry>,
     hidden: AtomicBool,
     change: Mutex<()>,
+}
+
+// Use the existing PixelPulse mark, removing part of its outer framing only
+// for the small notification-area rendition. The main app icon is unchanged.
+// Nearest-neighbor sampling preserves the pixel-art edges and original colors.
+fn tray_icon(source: &Image<'_>) -> Image<'static> {
+    const SIZE: u32 = 32;
+    let side = source.width().min(source.height());
+    if side < 6 {
+        return Image::new_owned(source.rgba().to_vec(), source.width(), source.height());
+    }
+    let inset = side / 6;
+    let crop = side - 2 * inset;
+    let left = (source.width() - side) / 2 + inset;
+    let top = (source.height() - side) / 2 + inset;
+    let mut pixels = Vec::with_capacity((SIZE * SIZE * 4) as usize);
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let source_x = left + x * crop / SIZE;
+            let source_y = top + y * crop / SIZE;
+            let index = ((source_y * source.width() + source_x) * 4) as usize;
+            pixels.extend_from_slice(&source.rgba()[index..index + 4]);
+        }
+    }
+    Image::new_owned(pixels, SIZE, SIZE)
 }
 
 fn build(app: &AppHandle) -> Result<TrayState, Box<dyn std::error::Error>> {
@@ -59,10 +85,10 @@ fn build(app: &AppHandle) -> Result<TrayState, Box<dyn std::error::Error>> {
         None::<&str>,
     )?;
     let menu = Menu::with_items(app, &[&focus, &settings, &taskbar, &exit])?;
-    let icon = app
-        .default_window_icon()
-        .cloned()
-        .ok_or_else(|| std::io::Error::other("Tray icon unavailable"))?;
+    let icon = tray_icon(
+        app.default_window_icon()
+            .ok_or_else(|| std::io::Error::other("Tray icon unavailable"))?,
+    );
     let icon = TrayIconBuilder::with_id("pixelpulse-tray")
         .icon(icon)
         .menu(&menu)
@@ -174,5 +200,31 @@ pub fn refresh_language(app: &AppHandle, language: Language) {
         let _ = state
             .exit
             .set_text(language.text("exit", "Exit PixelPulse"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tray_uses_center_crop_without_modifying_application_icon() {
+        let mut pixels = vec![0; 32 * 32 * 4];
+        for y in 5..27 {
+            for x in 5..27 {
+                let index = (y * 32 + x) * 4;
+                pixels[index..index + 4].copy_from_slice(&[80, 150, 200, 255]);
+            }
+        }
+        let original = Image::new_owned(pixels, 32, 32);
+        let tray = tray_icon(&original);
+        assert_eq!((tray.width(), tray.height()), (32, 32));
+        assert_eq!(tray.rgba().len(), 32 * 32 * 4);
+        assert!(
+            tray.rgba()
+                .chunks_exact(4)
+                .all(|p| p == [80, 150, 200, 255])
+        );
+        assert_eq!(&original.rgba()[..4], &[0, 0, 0, 0]);
     }
 }

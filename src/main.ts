@@ -41,6 +41,9 @@ let inside = false;
 let expandTimer: number | undefined;
 let collapseTimer: number | undefined;
 let announcementTimer: number | undefined;
+let menuOperation: Promise<unknown> | undefined;
+const MENU_FOCUS_TIMEOUT_MS = 1500;
+const MENU_ANNOUNCEMENT_DELAY_MS = 200;
 
 function render(): void {
   if (document.hidden || !latest) return;
@@ -141,21 +144,55 @@ function updateAccessibleSnapshot(): string[] {
 }
 
 let readoutRevision = 0;
-async function requestReadout(): Promise<void> {
+
+// A native popup temporarily owns accessibility focus. Wait only for this
+// explicit request; never continuously poll or announce on a focus event.
+async function waitForMenuFocus(revision: number): Promise<boolean> {
+  const deadline = performance.now() + MENU_FOCUS_TIMEOUT_MS;
+  if (menuOperation) {
+    await Promise.race([
+      menuOperation.catch(() => undefined),
+      new Promise<void>(resolve => window.setTimeout(resolve, MENU_FOCUS_TIMEOUT_MS)),
+    ]);
+  }
+  while (!disposed && revision === readoutRevision) {
+    if (document.hasFocus() && !document.hidden) {
+      island?.focus({ preventScroll: true });
+      return true;
+    }
+    if (performance.now() >= deadline) break;
+    await new Promise<void>(resolve => window.setTimeout(resolve, 50));
+  }
+  return false;
+}
+
+function openNativeMenu(): void {
+  if (menuOperation) return;
+  const operation = invoke("open_context_menu");
+  menuOperation = operation;
+  void operation.catch(console.error).finally(() => {
+    if (menuOperation === operation) menuOperation = undefined;
+  });
+}
+
+async function requestReadout(origin: "keyboard" | "menu" = "keyboard"): Promise<void> {
   const revision = ++readoutRevision;
+  window.clearTimeout(announcementTimer);
+  // Snapshot remains available even when the optional speech is off.
   await readLatest();
   if (disposed || revision !== readoutRevision) return;
   const items = updateAccessibleSnapshot();
   const announcement = document.querySelector("#metric-announcement")!;
   announcement.textContent = "";
-  window.clearTimeout(announcementTimer);
-  if (configuration?.preferences.accessibility.announcements) {
-    announcementTimer = window.setTimeout(() => {
-      if (configuration?.preferences.accessibility.announcements && revision === readoutRevision) {
-        announcement.textContent = items.join(". ");
-      }
-    }, 50);
-  }
+  if (!configuration?.preferences.accessibility.announcements) return;
+  if (origin === "menu" && !await waitForMenuFocus(revision)) return;
+  if (disposed || revision !== readoutRevision) return;
+  announcementTimer = window.setTimeout(() => {
+    if (configuration?.preferences.accessibility.announcements && revision === readoutRevision
+        && (origin !== "menu" || (document.hasFocus() && !document.hidden))) {
+      announcement.textContent = items.join(". ");
+    }
+  }, origin === "menu" ? MENU_ANNOUNCEMENT_DELAY_MS : 50);
 }
 
 island?.addEventListener("focus", () => {
@@ -165,9 +202,7 @@ window.addEventListener("focus", () => { updateAccessibleSnapshot(); });
 island?.addEventListener("click", togglePin);
 island?.addEventListener("contextmenu", (event) => {
   event.preventDefault();
-  void invoke("open_context_menu").catch(error => {
-    console.error(error);
-  });
+  openNativeMenu();
 });
 window.addEventListener("keydown", (event) => {
   if (event.ctrlKey && event.key === ",") {
@@ -175,7 +210,7 @@ window.addEventListener("keydown", (event) => {
     void invoke("open_settings").catch(console.error);
   } else if ((event.shiftKey && event.key === "F10") || event.key === "ContextMenu") {
     event.preventDefault();
-    void invoke("open_context_menu").catch(console.error);
+    openNativeMenu();
   } else if (event.key.toLowerCase() === "m" && event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey) {
     event.preventDefault();
     if (!event.repeat) void requestReadout().catch(console.error);
@@ -202,7 +237,7 @@ async function start(): Promise<void> {
       configuration.preferences = payload;
       applyConfiguration(true);
     }));
-    unlisten.push(await listen("read-metrics-requested", () => void requestReadout().catch(console.error)));
+    unlisten.push(await listen("read-metrics-requested", () => void requestReadout("menu").catch(console.error)));
     unlisten.push(await listen("inventory-ready", () => void readConfiguration().catch(console.error)));
     if (disposed) { unlisten.forEach(stop => stop()); return; }
     await readConfiguration();
