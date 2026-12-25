@@ -222,8 +222,10 @@ mod tests {
         assert_eq!(tray.rgba().len(), 32 * 32 * 4);
         assert!(
             tray.rgba()
-                .chunks_exact(4)
-                .all(|p| p == [80, 150, 200, 255])
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|p| *p == [80, 150, 200, 255])
         );
         assert_eq!(&original.rgba()[..4], &[0, 0, 0, 0]);
     }
