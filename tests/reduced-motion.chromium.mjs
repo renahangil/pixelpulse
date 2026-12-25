@@ -1,0 +1,136 @@
+// Exercise the actual island CSS under both media preferences, independent of
+// the Windows runner's accessibility settings. No external test dependencies.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const browser = [
+  process.env.ProgramFiles && join(process.env.ProgramFiles, "Google", "Chrome", "Application", "chrome.exe"),
+  process.env["ProgramFiles(x86)"] && join(process.env["ProgramFiles(x86)"], "Microsoft", "Edge", "Application", "msedge.exe"),
+].find(path => path && existsSync(path));
+assert.ok(browser, "Chromium browser not available");
+const temp = await mkdtemp(join(tmpdir(), "pixelpulse-motion-"));
+let processHandle;
+let socket;
+let launchError;
+const pending = new Map();
+let nextId = 0;
+
+function command(method, params = {}) {
+  const id = ++nextId;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error("CDP timeout: " + method));
+    }, 10000);
+    pending.set(id, { resolve, reject, timer });
+    try {
+      socket.send(JSON.stringify({ id, method, params }));
+    } catch (error) {
+      clearTimeout(timer);
+      pending.delete(id);
+      reject(error);
+    }
+  });
+}
+
+async function evaluate(expression) {
+  const result = await command("Runtime.evaluate", { expression, returnByValue: true });
+  assert.ok(!result.exceptionDetails, JSON.stringify(result.exceptionDetails));
+  return result.result.value;
+}
+
+async function poll(fn, description) {
+  const deadline = Date.now() + 30000;
+  do {
+    if (launchError) throw launchError;
+    if (processHandle?.exitCode !== null) throw new Error("Chromium exited: " + processHandle.exitCode);
+    const value = await fn();
+    if (value) return value;
+    await delay(100);
+  } while (Date.now() < deadline);
+  throw new Error("Timed out: " + description);
+}
+
+try {
+  const css = (await Promise.all(["window.css", "accessibility.css"].map(name =>
+    readFile(join(root, "src", "styles", name), "utf8")))).join("\n");
+  const page = join(temp, "motion.html");
+  await writeFile(page, '<!doctype html><meta charset="utf-8"><style>' + css +
+    '</style><main id="island" data-mode="Expanded"><section id="details">Test</section></main>');
+  const uri = pathToFileURL(page).href;
+  processHandle = spawn(browser, [
+    "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+    "--disable-background-networking", "--remote-debugging-address=127.0.0.1",
+    "--remote-debugging-port=0", "--user-data-dir=" + join(temp, "profile"), uri,
+  ], { windowsHide: true, stdio: "ignore" });
+  processHandle.on("error", error => { launchError = error; });
+  const port = await poll(async () => {
+    try {
+      const first = (await readFile(join(temp, "profile", "DevToolsActivePort"), "utf8")).split(/\r?\n/)[0];
+      return /^\d+$/.test(first) ? first : null;
+    } catch { return null; }
+  }, "isolated Chromium debug port");
+  const target = await poll(async () => {
+    try {
+      const response = await fetch("http://127.0.0.1:" + port + "/json/list", {
+        signal: AbortSignal.timeout(2000),
+      });
+      return (await response.json()).find(t => t.type === "page" && t.url === uri);
+    } catch { return null; }
+  }, "test page");
+
+  // Connect only to our temporary browser and never to the user's profile.
+  assert.ok(target.webSocketDebuggerUrl.startsWith("ws://127.0.0.1:" + port + "/"));
+  socket = new WebSocket(target.webSocketDebuggerUrl);
+  socket.addEventListener("message", event => {
+    const msg = JSON.parse(event.data);
+    const item = pending.get(msg.id);
+    if (!item) return;
+    clearTimeout(item.timer);
+    pending.delete(msg.id);
+    if (msg.error) item.reject(new Error(JSON.stringify(msg.error)));
+    else item.resolve(msg.result);
+  });
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("CDP connection timeout")), 10000);
+    socket.addEventListener("open", () => { clearTimeout(timer); resolve(); }, { once: true });
+    socket.addEventListener("error", () => { clearTimeout(timer); reject(new Error("CDP connection failed")); }, { once: true });
+  });
+  await poll(() => evaluate("Boolean(document.getElementById('details'))"), "CSS fixture ready");
+
+  const read = () => evaluate(`(() => {
+    const style = getComputedStyle(document.getElementById("details"));
+    return { systemReduced: matchMedia("(prefers-reduced-motion: reduce)").matches,
+             animation: style.animationName, duration: style.animationDuration };
+  })()`);
+  for (const reduced of [false, true]) {
+    await command("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value: reduced ? "reduce" : "no-preference" }],
+    });
+    await poll(async () => (await read()).systemReduced === reduced, "media preference");
+    const baseline = { systemReduced: reduced, animation: reduced ? "none" : "reveal", duration: reduced ? "0s" : "0.12s" };
+    assert.deepEqual(await read(), baseline);
+    await evaluate("document.documentElement.setAttribute('data-reduced-motion', '')");
+    assert.deepEqual(await read(), { systemReduced: reduced, animation: "none", duration: "0s" });
+    await evaluate("document.documentElement.removeAttribute('data-reduced-motion')");
+    assert.deepEqual(await read(), baseline);
+    console.log("MOTION_PASS systemReduced=" + reduced + "; baseline=" + baseline.animation +
+      " " + baseline.duration + "; enabled=none 0s; restored=" + baseline.animation + " " + baseline.duration);
+  }
+} finally {
+  if (socket?.readyState === WebSocket.OPEN) {
+    // Browser.close may close the socket before acknowledging the command.
+    socket.send(JSON.stringify({ id: ++nextId, method: "Browser.close" }));
+    socket.close();
+    for (let i = 0; i < 20 && processHandle?.exitCode === null; i++) await delay(100);
+  }
+  if (processHandle?.exitCode === null) processHandle.kill();
+  await rm(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+}

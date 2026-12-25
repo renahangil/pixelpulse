@@ -39,8 +39,7 @@ jobs:
       - name: Test accessibility contracts
         run: node --test tests/accessibility.test.mjs
       - name: Verify reduced motion in Chromium
-        shell: pwsh
-        run: ./scripts/Test-ReducedMotion.ps1
+        run: node tests/reduced-motion.chromium.mjs
       - name: Validate LocalTest launcher syntax
         shell: powershell
         run: |
