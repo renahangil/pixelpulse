@@ -31,6 +31,33 @@ pub fn get_snapshot(state: State<'_, AppState>) -> Result<Option<Snapshot>, Stri
 }
 
 #[tauri::command]
+pub fn get_monitoring_paused(state: State<'_, AppState>) -> Result<bool, String> {
+    state.monitoring_paused()
+}
+
+#[tauri::command]
+pub fn set_monitoring_paused(
+    window: WebviewWindow,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    paused: bool,
+) -> Result<bool, String> {
+    settings_only(&window)?;
+    change_monitoring_pause(&app, &state, paused)
+}
+
+pub fn change_monitoring_pause(
+    app: &AppHandle,
+    state: &AppState,
+    paused: bool,
+) -> Result<bool, String> {
+    let actual = state.set_monitoring_paused(paused)?;
+    app.emit("monitoring-pause-changed", actual)
+        .map_err(|error| error.to_string())?;
+    Ok(actual)
+}
+
+#[tauri::command]
 pub fn get_glass_mode(state: State<'_, window::GlassMode>) -> window::GlassMode {
     *state.inner()
 }
@@ -76,16 +103,19 @@ pub fn get_glass_diagnostics(window: WebviewWindow) -> window::GlassDiagnostics 
 
 pub const EXIT_MENU_ID: &str = "encerrar-pixelpulse";
 pub const READ_MENU_ID: &str = "read-metrics";
+pub const PAUSE_MENU_ID: &str = "monitoring-pause";
 pub const SETTINGS_MENU_ID: &str = "system-diagnostics";
 
 #[tauri::command]
 pub async fn open_context_menu(
     window: WebviewWindow,
     settings: State<'_, Settings>,
+    state: State<'_, AppState>,
 ) -> Result<(), String> {
     use tauri::menu::{Menu, MenuItem};
     island_only(&window)?;
     let language = settings.preferences().language;
+    let paused = state.monitoring_paused()?;
     let menu = (|| {
         let diagnostics = MenuItem::with_id(
             &window,
@@ -108,7 +138,18 @@ pub async fn open_context_menu(
             true,
             None::<&str>,
         )?;
-        Menu::with_items(&window, &[&diagnostics, &read, &exit])
+        let pause = MenuItem::with_id(
+            &window,
+            PAUSE_MENU_ID,
+            if paused {
+                language.text("resumeMonitoring", "Resume monitoring")
+            } else {
+                language.text("pauseMonitoring", "Pause monitoring")
+            },
+            true,
+            None::<&str>,
+        )?;
+        Menu::with_items(&window, &[&diagnostics, &read, &pause, &exit])
     })()
     .map_err(|error: tauri::Error| error.to_string())?;
     window.popup_menu(&menu).map_err(|error| error.to_string())

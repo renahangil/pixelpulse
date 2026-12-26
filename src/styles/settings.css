@@ -136,3 +136,17 @@ select { display: block; margin-top: 7px; max-width: 100%; background: #202028; 
   .palette-preview, .palette-fallback { display: none !important; }
   .language-flag { display: none !important; }
 }
+
+/* Long translated navigation labels remain reachable at larger text/scale. */
+nav { min-height: 0; overflow-y: auto; }
+nav button { flex-shrink: 0; overflow-wrap: anywhere; }
+.external-display-list { padding-inline-start: 22px; }
+.external-display-list li { padding: 6px 0; overflow-wrap: anywhere; }
+.external-display-list li span { display: block; color: var(--text-secondary); }
+
+.external-display-choices { border: 1px solid var(--text-secondary); border-radius: 4px; margin: 12px 0; padding: 8px; min-width: 0; }
+.external-display-choices legend { padding: 0 4px; }
+.external-display-option, .external-display-consent { display: flex; align-items: flex-start; gap: 8px; }
+.external-display-option input, .external-display-consent input { flex: none; margin-top: 3px; }
+.external-display-consent { margin: 12px 0; }
+#external-display-result { overflow-wrap: anywhere; }

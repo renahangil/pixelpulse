@@ -121,3 +121,51 @@ The F1.1 independent RustSec audit loaded 1,691 advisories and detected four add
 - Previous F2 candidate `bf503b14bba200000ac81d873f6b18f3adcd01d4` passed all six CI jobs (11 Rust tests and five accessibility contract tests passed; isolated signed LocalTest MSIX smoke passed). https://github.com/renahangil/pixelpulse/actions/runs/51662880088
 - Owner requested previews in the palette dropdown. Use progressive enhancement of the native select, with decorative background/text/CPU/RAM/GPU/SSD swatches derived from shared theme tokens, visible native names and checked-state indication. Unsupported runtimes retain text options plus a separate visual sample list. Windows forced-colors uses the native system appearance. No new runtime dependency. Re-run CI and verify rendered options, selection, keyboard, assistive technology and layout in real WebView2 before F2 approval.
 - Reference: https://developer.chrome.com/blog/a-customizable-select and https://developer.chrome.com/docs/modern-web-guidance/guides/forms/rich-media-picker .
+
+## Accessibility expansion — next release
+
+See the [WCAG 2.2 AA / WCAG2ICT engineering matrix](accessibility/WCAG-2.2-AA-MATRIX.md). Release 1.2.0.0 adds Pause/Resume only; deeper remediation and human audit are deferred. Existing F2 accessibility remains in scope and no full conformance is claimed.
+
+
+## Dependency maintenance — next patch / next release (F3.7.1)
+
+See the [dependency migration matrix and target evidence](architecture/DEPENDENCY-REMEDIATION-F3.7.1.md). The four approved yanked packages are updated in the candidate, subject to the full locked CI. The six remaining warnings have no active Windows dependency path under the current features; five have active Linux paths, while chrono is optional and absent from both examined targets. Track upstream serde_with, Tauri opener (ZBus 6 migration), and GTK/WebKitGTK (GLib >=0.20 or supported fix and proc-macro-error replacement). Do not force incompatible upgrades. Treat these Linux issues as an explicit Ubuntu release gate and consider a maintenance patch once supported versions and regression evidence are available. No schedule shift or Linux release commitment.
+
+## External Displays — F3.8 reference responder
+
+Add a separate, dependency-free CIY1 firmware verification core and bounded
+UART loop adapter, preserving the one-shot consent and fail-closed Windows
+host flow. Native tests cover canonical protocol interoperability, malformed
+frames, size bounds, recovery, declared capabilities and UART backpressure.
+No serial port is opened by these tests, no device is flashed, no settings or
+Windows runtime are changed, and nothing from this prototype enters the MSIX.
+Physical board integration, actual capabilities, stable identity provisioning,
+USB reconnect, resource/latency measurement and display output remain gates.
+The V0.17 planned dates are unchanged; F3.8 is an incremental engineering
+checkpoint, not release approval. See [firmware README](../firmware/esp32/README.md).
+
+## External Displays — F3.9 build-only CIY1 integration
+
+Integrate the verification responder with the validated ESP32-S3 CIY1
+UART0 configuration, pinned PlatformIO platform and minimal local board
+profile. The verification-only image intentionally omits LCD, touch,
+brightness, relays, networking and metric streaming; both capabilities
+remain false. A domain-separated SHA-256 label derived locally from the
+factory MAC is stable but not authentication; no raw MAC is transmitted.
+Build and measure static firmware RAM/flash estimates; actual resource use
+and host-serial behavior remain physical gates. Keep generated binaries out
+of Git and the Store package. No flash/write, erase, release promotion or
+next phase without owner approval; preserve original V0.17 dates.
+
+## External Displays — F3.10 candidate and recovery preparation
+
+Owner approved F3.9 / CI #50: ESP32-S3 verification build succeeded in
+38.26 s, with 19,776 / 327,680 bytes static RAM (6.0%) and 265,873 /
+6,553,600 bytes application Flash (4.1%). These are build estimates,
+not dynamic measurements. Add temporary PR firmware artifact retention
+with SHA-256, exact source/checkout/run metadata and offline integrity
+tests. The artifact is not a release or approval to flash. See
+[preparation gate](architecture/EXTERNAL-DISPLAYS-F3.10.md). Keep the
+approved schedule and require a verified recovery route before any
+physical write. Preserve prior local builds separately from real
+readback backups, which may contain private data.

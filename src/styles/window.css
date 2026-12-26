@@ -114,3 +114,10 @@ footer p { margin: 0; font: inherit; }
 #island[data-mode="Expanded"] #details { animation: reveal 120ms steps(3, end) both; }
 @keyframes reveal { from { opacity: 0; transform: translateY(calc(-1 * var(--px))); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { #island[data-mode="Expanded"] #details { animation: none; } }
+
+/* Replace decorative dots with a pause symbol; the frozen percentage remains visible. */
+#island[data-monitoring-paused] .dots { display: block; text-align: center; }
+#island[data-monitoring-paused] .dot { display: none; }
+#island[data-monitoring-paused] .dots::before {
+  content: "Ⅱ"; color: var(--text-primary); font-weight: bold;
+}

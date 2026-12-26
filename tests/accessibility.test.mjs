@@ -18,7 +18,7 @@ test("all locales contain exactly the same nonempty keys", () => {
 
 test("Accessibility follows Language, before Version; live regions exist in both surfaces", () => {
   const sections = [...settings.matchAll(/data-section="([^"]+)"/g)].map(m => m[1]);
-  assert.deepEqual(sections.slice(-3), ["language", "accessibility", "version"]);
+  assert.deepEqual(sections.slice(-4), ["language", "accessibility", "externalDisplays", "version"]);
   const island = read("src/index.html");
   assert.match(island, /id="summary" aria-hidden="true"/);
   assert.match(island, /class="metrics" aria-hidden="true"/);
@@ -151,5 +151,93 @@ test("language picker retains native alphabetical names and decorative local fla
   for (const [, , country] of choices) {
     assert.ok(styles.includes('url("../assets/flags/' + country + '.svg")'));
     assert.match(read("src/assets/flags/" + country + ".svg"), /^<svg /);
+  }
+});
+
+test("pause is exposed by an accessible native button and menu, with a non-color visual state", () => {
+  const source = read("src/settings.ts");
+  assert.match(source, /pause\.type = "button"/);
+  assert.match(source, /pause\.setAttribute\("aria-describedby", pauseStatus\.id\)/);
+  assert.match(source, /set_monitoring_paused/);
+  assert.match(read("src-tauri/src/commands.rs"), /PAUSE_MENU_ID/);
+  assert.match(read("src/main.ts"), /if \(monitoringPaused\) return;/);
+  assert.match(read("src/styles/window.css"), /data-monitoring-paused\] \.dots::before/);
+  assert.match(read("src-tauri/src/cache/mod.rs"), /frozen\.as_ref\(\)\.unwrap_or\(&cache\.latest\)/);
+  for (const locale of Object.values(catalog)) assert.ok(locale.pauseMonitoring && locale.resumeMonitoring && locale.monitoringPaused);
+});
+
+test("larger text and readable font deliberately use the system typeface", () => {
+  assert.match(css, /data-readable-font[\s\S]{0,240}data-larger-text[^{}]+\{ font-family: system-ui, sans-serif; \}/);
+});
+
+test("external display discovery state never promotes a bridge candidate to a verified display", async () => {
+  const { discoveryState, candidatePort } = await import("../src/ui/external-display-model.ts");
+  const candidate = { interface_id: "private-device-id", port_name: "com3" };
+  const baseline = { revision: 1, ready: true, available: true, candidates: [] };
+  assert.equal(discoveryState({...baseline, ready:false}), "displayScanning");
+  assert.equal(discoveryState({...baseline, available:false, candidates:[candidate]}), "displayUnavailable");
+  assert.equal(discoveryState(baseline), "displayEmpty");
+  assert.equal(discoveryState({...baseline,candidates:[candidate]}), "displayCandidates");
+  assert.equal(candidatePort(candidate), "COM3");
+  assert.equal(candidatePort({...candidate,port_name:null}), null);
+  assert.equal(candidatePort({...candidate,port_name:"COM0"}), null);
+  assert.equal(candidatePort({...candidate,port_name:"arbitrary-device-path"}), null);
+});
+
+test("external display Settings discovery remains passive and has a stable keyboard-accessible rescan control", () => {
+  const view = read("src/ui/external-display.ts");
+  const source = read("src/settings.ts");
+  assert.match(source, /external-displays-changed/);
+  assert.match(source, /externalView\?\.dispose\(\)/);
+  assert.match(view, /rescan\.type = "button"/);
+  assert.match(view, /setAttribute\("role", "status"\)/);
+  assert.match(view, /setAttribute\("aria-describedby", status\.id\)/);
+  assert.match(view, /invoke<DiscoverySnapshot>\("get_external_displays"\)/);
+  assert.match(view, /invoke\("rescan_external_displays"\)/);
+  assert.doesNotMatch(view, /request_verification|verify_native|setInterval|innerHTML/);
+  for (const locale of Object.values(catalog)) {
+    for (const key of ["externalDisplays", "displayRescan", "displayScanning", "displayUnavailable", "displayEmpty", "displayCandidates", "displayCandidate", "displayPortUnknown", "displayDiscoveryNote"]) assert.ok(locale[key]);
+  }
+});
+
+test("verification eligibility needs an explicit selection and fresh one-shot consent", async () => {
+  const { canVerify, verificationMessage } = await import("../src/ui/external-display-model.ts");
+  const candidate = { interface_id: "opaque", port_name: "COM3" };
+  const snapshot = { revision: 2, ready: true, available: true, candidates: [candidate] };
+  assert.equal(canVerify(snapshot, candidate, true, false), true);
+  assert.equal(canVerify(snapshot, undefined, true, false), false);
+  assert.equal(canVerify(snapshot, candidate, false, false), false);
+  assert.equal(canVerify(snapshot, candidate, true, true), false);
+  assert.equal(canVerify({...snapshot, candidates: []}, candidate, true, false), false);
+  assert.equal(canVerify({...snapshot, ready: false}, candidate, true, false), false);
+  assert.equal(canVerify({...snapshot, available: false}, candidate, true, false), false);
+  assert.equal(verificationMessage("compatible"), "displayCompatible");
+  assert.equal(verificationMessage("busy"), "displayBusy");
+  assert.equal(verificationMessage("stale"), "displayStale");
+  assert.equal(verificationMessage("disconnected"), "displayDisconnected");
+  assert.equal(verificationMessage("timeout"), "displayTimeout");
+  assert.equal(verificationMessage("incompatible"), "displayIncompatible");
+  assert.equal(verificationMessage("denied"), "displayDenied");
+  assert.equal(verificationMessage("unknown"), "displayVerifyUnavailable");
+});
+
+test("external verification is Settings-only, explicitly approved, and never activates a display", () => {
+  const view = read("src/ui/external-display.ts");
+  const native = read("src-tauri/src/external_display/mod.rs");
+  const lib = read("src-tauri/src/lib.rs");
+  assert.match(view, /radio\.type = "radio"/);
+  assert.match(view, /consent\.type = "checkbox"/);
+  assert.match(view, /verify\.addEventListener\("click", async/);
+  assert.match(view, /consent\.checked = false; \/\/ one attempt only/);
+  assert.match(view, /invoke<string>\("verify_external_display"/);
+  assert.match(view, /snapshot\?\.revision === revision/);
+  assert.match(native, /pub async fn verify_external_display/);
+  assert.match(native, /if !explicitly_approved/);
+  assert.match(native, /window\.label\(\) != "settings"/);
+  assert.match(native, /spawn_blocking/);
+  assert.match(lib, /external_display::verify_external_display/);
+  assert.doesNotMatch(view, /setInterval|activate_display|flash_firmware|innerHTML/);
+  for (const locale of Object.values(catalog)) {
+    for (const key of ["displaySelect","displayConsent","displayVerify","displayVerifying","displayCompatible","displayDenied","displayBusy","displayStale","displayDisconnected","displayTimeout","displayIncompatible","displayVerifyUnavailable"]) assert.ok(locale[key]);
   }
 });

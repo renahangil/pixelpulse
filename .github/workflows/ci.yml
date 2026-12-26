@@ -124,6 +124,38 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+      - name: Test portable firmware verification protocol
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -I firmware/esp32/include firmware/esp32/tests/verification_test.cpp -o "$RUNNER_TEMP/verification_test"
+          "$RUNNER_TEMP/verification_test"
+      - name: Test firmware candidate integrity tooling
+        run: python3 firmware/esp32/tests/candidate_test.py
+      - name: Build CIY1 verification firmware (no upload)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/pp-pio"
+          "$RUNNER_TEMP/pp-pio/bin/pip" install platformio==6.2.0
+          "$RUNNER_TEMP/pp-pio/bin/pio" run --project-dir firmware/esp32 -e ciy1-verification
+      - name: Stage and verify CIY1 candidate (no hardware access)
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          python3 firmware/esp32/tools/candidate.py stage firmware/esp32/.pio/build/ciy1-verification "$RUNNER_TEMP/pp-ciy1-candidate" --checkout-sha "$(git rev-parse HEAD)" --source-sha "$SOURCE_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
+          (cd "$RUNNER_TEMP/pp-ciy1-candidate" && sha256sum --strict -c SHA256SUMS)
+      - name: Archive CIY1 verification candidate (temporary test only)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: PixelPulse-ESP32-CIY1-verification-local-test
+          path: ${{ runner.temp }}/pp-ciy1-candidate/
+          if-no-files-found: error
+          retention-days: 14
       - name: Set up Rust
         run: |
           rustup toolchain install stable --profile minimal

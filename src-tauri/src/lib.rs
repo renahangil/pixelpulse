@@ -1,6 +1,7 @@
 mod cache;
 pub mod collectors;
 mod commands;
+pub mod external_display;
 mod settings;
 mod startup;
 mod tray;
@@ -27,6 +28,11 @@ pub fn run() {
             commands::open_context_menu,
             commands::focus_readout,
             commands::get_snapshot,
+            external_display::get_external_displays,
+            external_display::rescan_external_displays,
+            external_display::verify_external_display,
+            commands::get_monitoring_paused,
+            commands::set_monitoring_paused,
             commands::get_glass_mode,
             commands::set_ui_visibility,
             commands::get_glass_diagnostics,
@@ -47,6 +53,13 @@ pub fn run() {
             } else if event.id().as_ref() == commands::READ_MENU_ID {
                 // The webview waits for the popup to close before restoring focus.
                 let _ = app.emit_to("main", "read-metrics-requested", ());
+            } else if event.id().as_ref() == commands::PAUSE_MENU_ID {
+                let state = app.state::<AppState>();
+                if let Ok(paused) = state.monitoring_paused()
+                    && let Err(error) = commands::change_monitoring_pause(app, &state, !paused)
+                {
+                    eprintln!("[monitoring] {error}");
+                }
             } else if event.id().as_ref() == tray::FOCUS_ID {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.show();
@@ -79,6 +92,7 @@ pub fn run() {
             tray::initialize(app.handle());
             let (state, changes) = AppState::new_with_receiver();
             app.manage(state.clone());
+            app.manage(external_display::Discovery::start(app.handle().clone()));
             app.manage(window::initialize(app.handle(), state.clone())?);
             app.manage(Sampler::start(app.handle().clone(), state, changes)?);
             Ok(())
@@ -90,6 +104,7 @@ pub fn run() {
                 // Wake the sampler and join its thread before tearing down the app.
                 #[cfg(windows)]
                 z_order::unwatch();
+                app.state::<external_display::Discovery>().stop();
                 app.state::<Sampler>().shutdown();
             }
         });
