@@ -125,3 +125,8 @@ The F1.1 independent RustSec audit loaded 1,691 advisories and detected four add
 ## Accessibility expansion — next release
 
 See the [WCAG 2.2 AA / WCAG2ICT engineering matrix](accessibility/WCAG-2.2-AA-MATRIX.md). Release 1.2.0.0 adds Pause/Resume only; deeper remediation and human audit are deferred. Existing F2 accessibility remains in scope and no full conformance is claimed.
+
+
+## Dependency maintenance — next patch / next release (F3.7.1)
+
+See the [dependency migration matrix and target evidence](architecture/DEPENDENCY-REMEDIATION-F3.7.1.md). The four approved yanked packages are updated in the candidate, subject to the full locked CI. The six remaining warnings have no active Windows dependency path under the current features; five have active Linux paths, while chrono is optional and absent from both examined targets. Track upstream serde_with, Tauri opener (ZBus 6 migration), and GTK/WebKitGTK (GLib >=0.20 or supported fix and proc-macro-error replacement). Do not force incompatible upgrades. Treat these Linux issues as an explicit Ubuntu release gate and consider a maintenance patch once supported versions and regression evidence are available. No schedule shift or Linux release commitment.
