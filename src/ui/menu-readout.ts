@@ -8,11 +8,16 @@ export function focusMenuReadout(island: HTMLElement, label: string): boolean {
   target.setAttribute("role", "group");
   target.setAttribute("aria-label", label);
   target.tabIndex = -1;
-  island.querySelector("[data-menu-readout]")?.remove();
+  const previous = island.querySelector("[data-menu-readout]");
   island.append(target);
   target.addEventListener("blur", () => target.remove(), { once: true });
   target.focus({ preventScroll: true });
-  if (document.activeElement === target) return true;
+  if (document.activeElement === target) {
+    // Moving focus first allows the previous target to remove itself on blur.
+    // Removing a focused node directly can re-enter its blur handler.
+    previous?.remove();
+    return true;
+  }
   target.remove();
   return false;
 }
