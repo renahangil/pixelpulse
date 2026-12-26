@@ -1,0 +1,65 @@
+name: F3.7.1 dependency resolution (temporary)
+on:
+  pull_request:
+    branches: [main]
+    types: [synchronize]
+permissions:
+  contents: read
+jobs:
+  resolve:
+    if: github.head_ref == 'feat/external-displays' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Resolve only approved versions
+        working-directory: src-tauri
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo update -p pin-project-lite --precise 0.2.19
+          cargo update -p serde --precise 1.0.230
+          python3 - <<'PY'
+          import tomllib
+          with open('Cargo.lock', 'rb') as f:
+              pkgs = tomllib.load(f)['package']
+          expected = {'pin-project-lite':'0.2.19','serde':'1.0.230','serde_core':'1.0.230','serde_derive':'1.0.230'}
+          for name, version in expected.items():
+              actual = [p['version'] for p in pkgs if p['name'] == name]
+              print(name, actual)
+              assert actual == [version], (name, actual)
+          PY
+          echo LOCK-DIFF-BEGIN
+          git diff -- Cargo.lock
+          echo LOCK-DIFF-END
+          sha256sum Cargo.lock
+      - name: Inspect target dependency trees and feature constraints
+        working-directory: src-tauri
+        shell: bash
+        run: |
+          set -euo pipefail
+          for target in x86_64-pc-windows-msvc x86_64-unknown-linux-gnu; do
+            cargo metadata --locked --format-version 1 --filter-platform "$target" > "$RUNNER_TEMP/metadata-$target.json"
+            echo "TARGET $target"
+            for crate in chrono proc-macro-error zbus_names zvariant zvariant_derive glib pin-project-lite serde serde_core serde_derive; do
+              echo "REVERSE $target $crate"
+              cargo tree --locked --target "$target" -i "$crate" --depth 2
+            done
+            jq -r '. as $m | .resolve.nodes[] | . as $n | $m.packages[] | select(.id == $n.id) | select(.name=="serde_with" or .name=="tauri-utils" or .name=="tauri-plugin-opener" or .name=="gtk" or .name=="glib" or .name=="zbus") | "ACTIVE \(.name) \(.version): \($n.features|join(","))", (.dependencies[] | select(.name=="chrono" or .name=="serde_with" or .name=="zbus" or .name=="glib") | "CONSTRAINT \(.name) \(.req) optional=\(.optional) target=\(.target) features=\(.features|join(","))")' "$RUNNER_TEMP/metadata-$target.json"
+          done
+      - name: Check feasibility without adopting incompatible majors
+        working-directory: src-tauri
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "ZBUS TRIAL"
+          if cargo update -p zbus@5.19.0 --precise 6.0.0 --dry-run; then echo ZBUS_RESOLVES; else echo ZBUS_BLOCKED; fi
+          echo "GLIB TRIAL"
+          if cargo update -p glib@0.18.5 --precise 0.20.0 --dry-run; then echo GLIB_RESOLVES; else echo GLIB_BLOCKED; fi
+          sha256sum Cargo.lock
