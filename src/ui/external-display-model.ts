@@ -23,6 +23,13 @@ export function canVerify(snapshot: DiscoverySnapshot | undefined, candidate: Ca
     snapshot.candidates.includes(candidate) && consent && !busy;
 }
 
+// Explain the same eligibility gate in text without granting additional consent.
+export function verificationHint(snapshot: DiscoverySnapshot | undefined, candidate: Candidate | undefined, consent: boolean, busy: boolean) {
+  if (busy) return "displayHintBusy";
+  if (!canVerify(snapshot, candidate, true, false)) return "displayHintSelect";
+  return consent ? "displayHintReady" : "displayHintAuthorize";
+}
+
 export function verificationMessage(result: unknown) {
   switch (result) {
     case "compatible": return "displayCompatible";
