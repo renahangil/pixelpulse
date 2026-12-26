@@ -48,7 +48,10 @@ From this directory run `pio run -e ciy1-verification` (build only).
 On Windows use a short writable PlatformIO core directory when required;
 do not overwrite the owner's existing validated project or cache. Build
 outputs are excluded from Git and are not attached to GitHub Releases or
-included in the MSIX. CI runs the build without connected hardware.
+included in the MSIX. CI runs the build without connected hardware. F3.10
+retains the verification-only candidate as a temporary PR Actions artifact
+for 14 days, with a SHA-256 manifest and provenance metadata; remove test
+artifacts during authorized release cleanup.
 
 ## Physical installation gate (not authorized by build success)
 
@@ -61,3 +64,19 @@ Perform only the approved physical test on the identified board, then
 verify handshake, disconnect/reconnect, resource use and recovery.
 Never erase the whole flash or overwrite the installed application
 without separate authorization and a confirmed recovery route.
+
+## F3.10 candidate integrity and recovery preparation
+
+`tools/candidate.py` stages exactly three build images and a provenance
+record from the CI runner, then verifies the SHA-256 manifest.
+`tests/candidate_test.py` covers valid, corrupted, missing, empty,
+unexpected and already-existing files and invalid/changed metadata.
+Run `python tests/candidate_test.py` from this directory. For an extracted
+CI artifact, run `python tools/candidate.py verify <candidate-directory>`
+and compare the source SHA and run ID against the successful PR CI.
+A hash is an integrity check, not a digital signature or authorization.
+
+See [F3.10 preparation gate](../../docs/architecture/EXTERNAL-DISPLAYS-F3.10.md).
+The images include bootloader and partitions for comparison purposes;
+do not assume they should all be written. No upload steps are provided
+until the existing partition layout, exact device and recovery are verified.

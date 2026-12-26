@@ -156,3 +156,16 @@ Build and measure static firmware RAM/flash estimates; actual resource use
 and host-serial behavior remain physical gates. Keep generated binaries out
 of Git and the Store package. No flash/write, erase, release promotion or
 next phase without owner approval; preserve original V0.17 dates.
+
+## External Displays — F3.10 candidate and recovery preparation
+
+Owner approved F3.9 / CI #50: ESP32-S3 verification build succeeded in
+38.26 s, with 19,776 / 327,680 bytes static RAM (6.0%) and 265,873 /
+6,553,600 bytes application Flash (4.1%). These are build estimates,
+not dynamic measurements. Add temporary PR firmware artifact retention
+with SHA-256, exact source/checkout/run metadata and offline integrity
+tests. The artifact is not a release or approval to flash. See
+[preparation gate](architecture/EXTERNAL-DISPLAYS-F3.10.md). Keep the
+approved schedule and require a verified recovery route before any
+physical write. Preserve prior local builds separately from real
+readback backups, which may contain private data.
