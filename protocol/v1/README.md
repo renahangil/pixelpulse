@@ -1,6 +1,6 @@
 # PixelPulse USB-serial verification protocol v1
 
-Status: one-shot host verification is integrated in the F3.7 candidate; F3.8 adds a portable firmware-side reference responder and bounded UART adapter. No board firmware image has been installed or physically tested.
+Status: one-shot host verification is integrated in the F3.7 candidate; F3.8 adds a portable firmware-side reference responder and bounded UART adapter. F3.9 adds a verification-only board entry point and build target; no firmware image has been installed or physically tested.
 
 Transport reference: 115200 baud, 8 data bits, no parity, 1 stop bit (8N1); DTR and RTS disabled; exclusive access. The board's library emits logs onto the same CH340 channel. The Windows adapter must enforce exclusive access and finite deadlines; no reset lines, firmware writes or arbitrary probing. Initial data streaming remains a separate protocol extension.
 

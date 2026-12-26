@@ -143,3 +143,16 @@ Physical board integration, actual capabilities, stable identity provisioning,
 USB reconnect, resource/latency measurement and display output remain gates.
 The V0.17 planned dates are unchanged; F3.8 is an incremental engineering
 checkpoint, not release approval. See [firmware README](../firmware/esp32/README.md).
+
+## External Displays — F3.9 build-only CIY1 integration
+
+Integrate the verification responder with the validated ESP32-S3 CIY1
+UART0 configuration, pinned PlatformIO platform and minimal local board
+profile. The verification-only image intentionally omits LCD, touch,
+brightness, relays, networking and metric streaming; both capabilities
+remain false. A domain-separated SHA-256 label derived locally from the
+factory MAC is stable but not authentication; no raw MAC is transmitted.
+Build and measure static firmware RAM/flash estimates; actual resource use
+and host-serial behavior remain physical gates. Keep generated binaries out
+of Git and the Store package. No flash/write, erase, release promotion or
+next phase without owner approval; preserve original V0.17 dates.

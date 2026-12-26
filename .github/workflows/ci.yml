@@ -130,6 +130,13 @@ jobs:
           set -euo pipefail
           g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -I firmware/esp32/include firmware/esp32/tests/verification_test.cpp -o "$RUNNER_TEMP/verification_test"
           "$RUNNER_TEMP/verification_test"
+      - name: Build CIY1 verification firmware (no upload)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/pp-pio"
+          "$RUNNER_TEMP/pp-pio/bin/pip" install platformio==6.2.0
+          "$RUNNER_TEMP/pp-pio/bin/pio" run --project-dir firmware/esp32 -e ciy1-verification
       - name: Set up Rust
         run: |
           rustup toolchain install stable --profile minimal
