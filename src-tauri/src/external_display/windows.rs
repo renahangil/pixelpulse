@@ -8,16 +8,108 @@ use ::windows::{
             Properties::{DEVPKEY_Device_InstanceId, DEVPROP_TYPE_STRING, DEVPROPTYPE},
             SerialCommunication::DEVPKEY_DeviceInterface_Serial_PortName,
         },
-        Foundation::DEVPROPKEY,
-        System::Ioctl::GUID_DEVINTERFACE_COMPORT,
+        Foundation::{DEVPROPKEY, ERROR_SUCCESS},
+        System::{
+            Ioctl::GUID_DEVINTERFACE_COMPORT,
+            Registry::{HKEY, KEY_QUERY_VALUE, RRF_RT_REG_SZ, RegCloseKey, RegGetValueW},
+        },
     },
-    core::PCWSTR,
+    core::{PCWSTR, w},
 };
 use std::{ffi::c_void, mem::size_of, sync::mpsc::SyncSender};
 
 const MAX_LIST_UNITS: u32 = 1_048_576;
 const MAX_PROPERTY_BYTES: u32 = 65_536;
 const MAX_ATTEMPTS: usize = 3;
+const MAX_PORT_NAME_UNITS: usize = 32;
+
+// A COM label is display metadata, never a candidate identity or transport path.
+fn canonical_com_name(value: &str) -> Option<String> {
+    let prefix = value.get(..3)?;
+    let digits = value.get(3..)?;
+    if !prefix.eq_ignore_ascii_case("COM")
+        || !digits.starts_with(|c: char| matches!(c, '1'..='9'))
+        || !digits.bytes().all(|c| c.is_ascii_digit())
+        || value.len() >= MAX_PORT_NAME_UNITS
+    {
+        return None;
+    }
+    Some(value.to_ascii_uppercase())
+}
+
+fn resolve_port_name(
+    primary: Option<&str>,
+    fallback: impl FnOnce() -> Option<String>,
+) -> Option<String> {
+    primary
+        .and_then(canonical_com_name)
+        .or_else(|| fallback().as_deref().and_then(canonical_com_name))
+}
+
+struct DeviceKey(HKEY);
+
+impl Drop for DeviceKey {
+    fn drop(&mut self) {
+        // SAFETY: this wrapper owns a successfully opened registry key.
+        let _ = unsafe { RegCloseKey(self.0) };
+    }
+}
+
+fn decode_port_value(buffer: &[u16], bytes: u32) -> Option<String> {
+    let bytes = bytes as usize;
+    if bytes < 2 || !bytes.is_multiple_of(2) || bytes / 2 > buffer.len() {
+        return None;
+    }
+    let value = buffer[..bytes / 2].strip_suffix(&[0])?;
+    canonical_com_name(&String::from_utf16(value).ok()?)
+}
+
+fn device_port_name(instance_id: &str) -> Option<String> {
+    // Locate only the devnode associated with the enumerated interface. Never infer
+    // a COM label from another device, its friendly name, or the symbolic link.
+    let id: Vec<u16> = instance_id.encode_utf16().chain(Some(0)).collect();
+    let mut devnode = 0;
+    // SAFETY: instance ID is a live, NUL-terminated UTF-16 string.
+    if unsafe { CM_Locate_DevNodeW(&mut devnode, PCWSTR(id.as_ptr()), CM_LOCATE_DEVNODE_NORMAL) }
+        != CR_SUCCESS
+    {
+        return None;
+    }
+    let mut key = HKEY::default();
+    // SAFETY: open an existing hardware key with query-only access; no creation or writes.
+    if unsafe {
+        CM_Open_DevNode_Key(
+            devnode,
+            KEY_QUERY_VALUE.0,
+            0,
+            RegDisposition_OpenExisting,
+            &mut key,
+            CM_REGISTRY_HARDWARE,
+        )
+    } != CR_SUCCESS
+    {
+        return None;
+    }
+    let key = DeviceKey(key);
+    let mut buffer = [0u16; MAX_PORT_NAME_UNITS];
+    let mut bytes = size_of::<[u16; MAX_PORT_NAME_UNITS]>() as u32;
+    // SAFETY: the fixed output buffer has exactly the specified byte capacity.
+    let result = unsafe {
+        RegGetValueW(
+            key.0,
+            PCWSTR::null(),
+            w!("PortName"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buffer.as_mut_ptr().cast()),
+            Some(&mut bytes),
+        )
+    };
+    if result != ERROR_SUCCESS {
+        return None;
+    }
+    decode_port_value(&buffer, bytes)
+}
 
 fn property(path: &[u16], key: &DEVPROPKEY) -> Option<String> {
     let mut kind = DEVPROPTYPE::default();
@@ -109,10 +201,15 @@ pub(super) fn enumerate() -> Result<Vec<Interface>, String> {
             };
             let mut terminated = value.to_vec();
             terminated.push(0);
+            let instance_id = property(&terminated, &DEVPKEY_Device_InstanceId);
+            let primary = property(&terminated, &DEVPKEY_DeviceInterface_Serial_PortName);
+            let port_name = resolve_port_name(primary.as_deref(), || {
+                instance_id.as_deref().and_then(device_port_name)
+            });
             interfaces.push(Interface {
                 path,
-                instance_id: property(&terminated, &DEVPKEY_Device_InstanceId),
-                port_name: property(&terminated, &DEVPKEY_DeviceInterface_Serial_PortName),
+                instance_id,
+                port_name,
             });
         }
         return Ok(interfaces);
@@ -198,6 +295,46 @@ impl Drop for Registration {
 mod tests {
     use super::*;
     use std::sync::mpsc;
+
+    #[test]
+    fn port_label_precedence_and_fail_closed() {
+        assert_eq!(
+            resolve_port_name(Some("com3"), || panic!("unneeded fallback")),
+            Some("COM3".into())
+        );
+        assert_eq!(
+            resolve_port_name(None, || Some("COM11".into())),
+            Some("COM11".into())
+        );
+        assert_eq!(
+            resolve_port_name(Some("UART0"), || Some("com7".into())),
+            Some("COM7".into())
+        );
+        assert_eq!(resolve_port_name(None, || None), None);
+        for invalid in [
+            "COM0",
+            "COM01",
+            "COM",
+            "COM-3",
+            "COM3 ",
+            "USB (COM3)",
+            "COM\u{0663}",
+            "COM3\0COM4",
+            "COM123456789012345678901234567890123",
+        ] {
+            assert_eq!(resolve_port_name(None, || Some(invalid.into())), None);
+        }
+    }
+
+    #[test]
+    fn registry_port_value_is_bounded_and_terminated() {
+        let valid = [67, 79, 77, 51, 0];
+        assert_eq!(decode_port_value(&valid, 10), Some("COM3".into()));
+        assert_eq!(decode_port_value(&valid, 8), None);
+        assert_eq!(decode_port_value(&valid, 9), None);
+        assert_eq!(decode_port_value(&valid, 12), None);
+        assert_eq!(decode_port_value(&[67, 79, 77, 0, 51, 0], 12), None);
+    }
 
     #[test]
     fn native_metadata_scan_and_registration() {
