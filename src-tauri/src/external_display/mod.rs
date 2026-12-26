@@ -5,6 +5,10 @@ pub mod session;
 pub use discovery::{Candidate, Snapshot};
 #[cfg(windows)]
 mod windows;
+#[cfg(windows)]
+mod native_serial;
+#[cfg(windows)]
+pub use native_serial::verify_native;
 
 #[cfg(windows)]
 use discovery::summarize;

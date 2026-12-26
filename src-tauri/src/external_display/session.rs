@@ -1,5 +1,5 @@
-//! Transport-independent, single-attempt verification. No native serial adapter
-//! or command exposing an actual port open is registered at this stage.
+//! Transport-independent, single-attempt verification; native adapter is separate.
+//! No Tauri command exposes an actual port open at this stage.
 use super::{
     Candidate, Snapshot,
     protocol::{Decoder, Nonce, ProtocolError, VerifiedDisplay, hello},
