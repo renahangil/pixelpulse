@@ -153,3 +153,19 @@ test("language picker retains native alphabetical names and decorative local fla
     assert.match(read("src/assets/flags/" + country + ".svg"), /^<svg /);
   }
 });
+
+test("pause is exposed by an accessible native button and menu, with a non-color visual state", () => {
+  const source = read("src/settings.ts");
+  assert.match(source, /pause\.type = "button"/);
+  assert.match(source, /pause\.setAttribute\("aria-describedby", pauseStatus\.id\)/);
+  assert.match(source, /set_monitoring_paused/);
+  assert.match(read("src-tauri/src/commands.rs"), /PAUSE_MENU_ID/);
+  assert.match(read("src/main.ts"), /if \(monitoringPaused\) return;/);
+  assert.match(read("src/styles/window.css"), /data-monitoring-paused\] \.dots::before/);
+  assert.match(read("src-tauri/src/cache/mod.rs"), /frozen\.as_ref\(\)\.unwrap_or\(&cache\.latest\)/);
+  for (const locale of Object.values(catalog)) assert.ok(locale.pauseMonitoring && locale.resumeMonitoring && locale.monitoringPaused);
+});
+
+test("larger text and readable font deliberately use the system typeface", () => {
+  assert.match(css, /data-readable-font[\s\S]{0,240}data-larger-text[^{}]+\{ font-family: system-ui, sans-serif; \}/);
+});

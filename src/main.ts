@@ -27,6 +27,7 @@ const status = document.querySelector<HTMLParagraphElement>("#status");
 const pinState = document.querySelector<HTMLElement>("#pin-state");
 const hint = document.querySelector<HTMLParagraphElement>("#hint");
 let latest: Snapshot | null = null;
+let monitoringPaused = false;
 const unlisten: UnlistenFn[] = [];
 let configuration: Configuration | undefined;
 let currentVolumeCount = 0;
@@ -54,9 +55,11 @@ function renderInteraction(): void {
   if (island && island.dataset.mode !== appliedMode) island.dataset.mode = appliedMode;
   if (details) details.hidden = appliedMode !== "Expanded";
   if (summary) summary.hidden = appliedMode === "Expanded";
-  const label = t(pinned ? "pinned" : "unpinned");
+  const label = t(monitoringPaused ? "monitoringPaused" : pinned ? "pinned" : "unpinned");
+  island?.toggleAttribute("data-monitoring-paused", monitoringPaused);
   if (hint) hint.textContent = t(INTERACTION_MODE === "hover-click" ? "hint" : "hintClick");
-  if (island?.getAttribute("aria-label") !== t("island")) island?.setAttribute("aria-label", t("island"));
+  const islandLabel = monitoringPaused ? `${t("island")} ${t("monitoringPaused")}` : t("island");
+  if (island?.getAttribute("aria-label") !== islandLabel) island?.setAttribute("aria-label", islandLabel);
   document.querySelector("#accessible-readout")?.setAttribute("aria-label", t("metricReadout"));
   if (pinState && pinState.textContent !== label) pinState.textContent = label;
   render();
@@ -134,7 +137,7 @@ island?.addEventListener("mouseleave", () => {
 // The continuously changing graphics are visual-only. Offer a stable,
 // equivalent snapshot when a user enters the island or requests a readout.
 function updateAccessibleSnapshot(): string[] {
-  const items = metricSummary(latest);
+  const items = [...(monitoringPaused ? [t("monitoringPaused")] : []), ...metricSummary(latest)];
   const list = document.querySelector("#metric-snapshot")!;
   list.replaceChildren(...items.map(item => {
     const row = document.createElement("li");
@@ -240,10 +243,17 @@ window.addEventListener("keydown", (event) => {
 async function start(): Promise<void> {
   try {
     unlisten.push(await listen<Snapshot>("snapshot", ({ payload }) => {
+      if (monitoringPaused) return;
       eventRevision += 1;
       latest = payload;
       render();
     }));
+    unlisten.push(await listen<boolean>("monitoring-pause-changed", ({ payload }) => {
+      monitoringPaused = payload;
+      eventRevision += 1;
+      void readLatest().then(renderInteraction).catch(console.error);
+    }));
+    monitoringPaused = await invoke<boolean>("get_monitoring_paused");
     unlisten.push(await listen<Preferences>("preferences-changed", ({ payload }) => {
       if (!configuration) return;
       configuration.preferences = payload;

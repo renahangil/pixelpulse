@@ -35,6 +35,8 @@ impl Mode {
 struct SnapshotCache {
     latest: Option<Snapshot>,
     history: VecDeque<Snapshot>,
+    // Some(None) represents pausing before the first sample.
+    frozen: Option<Option<Snapshot>>,
 }
 
 #[derive(Clone)]
@@ -56,6 +58,7 @@ impl AppState {
                 cache: Arc::new(RwLock::new(SnapshotCache {
                     latest: None,
                     history: VecDeque::with_capacity(HISTORY_LIMIT),
+                    frozen: None,
                 })),
                 mode: Arc::new(AtomicU8::new(Mode::Collapsed as u8)),
                 stopped: Arc::new(AtomicBool::new(false)),
@@ -70,8 +73,28 @@ impl AppState {
     pub fn snapshot(&self) -> Result<Option<Snapshot>, String> {
         self.cache
             .read()
-            .map(|cache| cache.latest.clone())
+            .map(|cache| cache.frozen.as_ref().unwrap_or(&cache.latest).clone())
             .map_err(|_| "não foi possível ler o cache de métricas".to_owned())
+    }
+
+    pub fn monitoring_paused(&self) -> Result<bool, String> {
+        self.cache
+            .read()
+            .map(|cache| cache.frozen.is_some())
+            .map_err(|_| "Unable to read monitoring state".to_owned())
+    }
+
+    pub fn set_monitoring_paused(&self, paused: bool) -> Result<bool, String> {
+        let mut cache = self
+            .cache
+            .write()
+            .map_err(|_| "Unable to update monitoring state".to_owned())?;
+        if paused && cache.frozen.is_none() {
+            cache.frozen = Some(cache.latest.clone());
+        } else if !paused {
+            cache.frozen = None;
+        }
+        Ok(cache.frozen.is_some())
     }
 
     pub fn store(&self, snapshot: &Snapshot) -> Result<(), String> {
@@ -177,6 +200,34 @@ mod tests {
         copy.cpu_percent = 0.0;
         assert_eq!(copy.cpu_percent, 0.0);
         assert_eq!(state.snapshot().unwrap().unwrap().cpu_percent, 64.0);
+    }
+
+    #[test]
+    fn presentation_freezes_without_discarding_live_samples() {
+        let (state, _receiver) = AppState::new_with_receiver();
+        let mut sample = Snapshot {
+            cpu_percent: 10.0,
+            ram_used_mb: 1.0,
+            ram_total_mb: 2.0,
+            ram_percent: 50.0,
+            disk: None,
+            system_volume: None,
+            volumes: Vec::new(),
+            gpu: None,
+        };
+        assert!(state.set_monitoring_paused(true).unwrap());
+        state.store(&sample).unwrap();
+        assert!(state.snapshot().unwrap().is_none());
+        assert!(!state.set_monitoring_paused(false).unwrap());
+        assert_eq!(state.snapshot().unwrap().unwrap().cpu_percent, 10.0);
+        state.set_monitoring_paused(true).unwrap();
+        sample.cpu_percent = 80.0;
+        state.store(&sample).unwrap();
+        state.set_monitoring_paused(true).unwrap();
+        assert_eq!(state.snapshot().unwrap().unwrap().cpu_percent, 10.0);
+        assert_eq!(state.cache.read().unwrap().history.len(), 2);
+        state.set_monitoring_paused(false).unwrap();
+        assert_eq!(state.snapshot().unwrap().unwrap().cpu_percent, 80.0);
     }
 
     #[test]

@@ -121,3 +121,7 @@ The F1.1 independent RustSec audit loaded 1,691 advisories and detected four add
 - Previous F2 candidate `bf503b14bba200000ac81d873f6b18f3adcd01d4` passed all six CI jobs (11 Rust tests and five accessibility contract tests passed; isolated signed LocalTest MSIX smoke passed). https://github.com/renahangil/pixelpulse/actions/runs/51662880088
 - Owner requested previews in the palette dropdown. Use progressive enhancement of the native select, with decorative background/text/CPU/RAM/GPU/SSD swatches derived from shared theme tokens, visible native names and checked-state indication. Unsupported runtimes retain text options plus a separate visual sample list. Windows forced-colors uses the native system appearance. No new runtime dependency. Re-run CI and verify rendered options, selection, keyboard, assistive technology and layout in real WebView2 before F2 approval.
 - Reference: https://developer.chrome.com/blog/a-customizable-select and https://developer.chrome.com/docs/modern-web-guidance/guides/forms/rich-media-picker .
+
+## Accessibility expansion — next release
+
+See the [WCAG 2.2 AA / WCAG2ICT engineering matrix](accessibility/WCAG-2.2-AA-MATRIX.md). Release 1.2.0.0 adds Pause/Resume only; deeper remediation and human audit are deferred. Existing F2 accessibility remains in scope and no full conformance is claimed.

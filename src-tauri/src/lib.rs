@@ -27,6 +27,8 @@ pub fn run() {
             commands::open_context_menu,
             commands::focus_readout,
             commands::get_snapshot,
+            commands::get_monitoring_paused,
+            commands::set_monitoring_paused,
             commands::get_glass_mode,
             commands::set_ui_visibility,
             commands::get_glass_diagnostics,
@@ -47,6 +49,13 @@ pub fn run() {
             } else if event.id().as_ref() == commands::READ_MENU_ID {
                 // The webview waits for the popup to close before restoring focus.
                 let _ = app.emit_to("main", "read-metrics-requested", ());
+            } else if event.id().as_ref() == commands::PAUSE_MENU_ID {
+                let state = app.state::<AppState>();
+                if let Ok(paused) = state.monitoring_paused() {
+                    if let Err(error) = commands::change_monitoring_pause(app, &state, !paused) {
+                        eprintln!("[monitoring] {error}");
+                    }
+                }
             } else if event.id().as_ref() == tray::FOCUS_ID {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.show();

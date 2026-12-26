@@ -15,6 +15,8 @@ let config: Configuration | undefined;
 let startup: boolean | null = null;
 let startupRevision = 0;
 let busy = false;
+let monitoringPaused: boolean | null = null;
+let changingPause = false;
 
 function node<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string): HTMLElementTagNameMap[K] {
   const result = document.createElement(tag);
@@ -269,6 +271,24 @@ function renderAccessibility(): void {
     row.querySelector("input")!.id = key;
     panel.append(row);
   }
+  const pause = node("button");
+  pause.id = "pause-monitoring";
+  pause.type = "button";
+  const pauseStatus = node("p");
+  pauseStatus.id = "monitoring-status";
+  pauseStatus.className = "note";
+  pause.setAttribute("aria-describedby", pauseStatus.id);
+  pause.addEventListener("click", async () => {
+    if (monitoringPaused === null || changingPause) return;
+    changingPause = true;
+    updatePauseControl();
+    try {
+      monitoringPaused = await invoke<boolean>("set_monitoring_paused", { paused: !monitoringPaused });
+    } catch (error) { console.error(error); showError("error"); }
+    finally { changingPause = false; updatePauseControl(); }
+  });
+  panel.append(node("h2", t("monitoring")), pause, pauseStatus);
+  updatePauseControl();
   const heading = node("h2", t("metricReadout"));
   const description = note("cachedMetricsNote");
   const read = node("button", t("readMetrics"));
@@ -282,7 +302,7 @@ function renderAccessibility(): void {
     read.setAttribute("aria-disabled", "true");
     try {
       const snapshot = await invoke<Snapshot | null>("get_snapshot");
-      const items = metricSummary(snapshot);
+      const items = [...(monitoringPaused ? [t("monitoringPaused")] : []), ...metricSummary(snapshot)];
       output.replaceChildren(...items.map(item => node("li", item)));
       const announcement = document.querySelector("#metric-announcement")!;
       announcement.textContent = "";
@@ -294,6 +314,15 @@ function renderAccessibility(): void {
     finally { reading = false; read.removeAttribute("aria-disabled"); }
   });
   panel.append(heading, description, read, output);
+}
+
+function updatePauseControl(): void {
+  const button = document.querySelector<HTMLButtonElement>("#pause-monitoring");
+  if (!button) return;
+  button.textContent = t(monitoringPaused ? "resumeMonitoring" : "pauseMonitoring");
+  button.disabled = monitoringPaused === null;
+  button.setAttribute("aria-disabled", String(changingPause || monitoringPaused === null));
+  document.querySelector("#monitoring-status")!.textContent = t(monitoringPaused ? "monitoringPausedNote" : "monitoringLiveNote");
 }
 
 async function changePreference(command: string, args: Record<string, unknown>, focus: string): Promise<void> {
@@ -384,6 +413,13 @@ void listen<Preferences>("preferences-changed", ({ payload }) => {
     render();
     if (focused) document.getElementById(focused)?.focus();
   }
+}).catch(console.error);
+void listen<boolean>("monitoring-pause-changed", ({ payload }) => {
+  monitoringPaused = payload;
+  updatePauseControl();
+}).then(async () => {
+  monitoringPaused = await invoke<boolean>("get_monitoring_paused");
+  updatePauseControl();
 }).catch(console.error);
 void listen("inventory-ready", () => { void load(); }).then(() => load()).catch(console.error);
 render();

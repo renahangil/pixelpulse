@@ -83,7 +83,13 @@
     "metricRam": "Memory",
     "metricGpu": "Graphics processor",
     "metricIntegratedGpu": "Integrated graphics processor",
-    "metricStorage": "Storage drive"
+    "metricStorage": "Storage drive",
+    "monitoring": "Monitoring",
+    "pauseMonitoring": "Pause monitoring",
+    "resumeMonitoring": "Resume monitoring",
+    "monitoringPaused": "Monitoring paused",
+    "monitoringPausedNote": "Displayed metrics are frozen; background sampling may continue.",
+    "monitoringLiveNote": "Metrics update automatically."
   },
   "pt-BR": {
     "version": "Versão",
@@ -169,7 +175,13 @@
     "metricRam": "Memória",
     "metricGpu": "Processador gráfico",
     "metricIntegratedGpu": "Processador gráfico integrado",
-    "metricStorage": "Unidade de armazenamento"
+    "metricStorage": "Unidade de armazenamento",
+    "monitoring": "Monitoramento",
+    "pauseMonitoring": "Pausar monitoramento",
+    "resumeMonitoring": "Retomar monitoramento",
+    "monitoringPaused": "Monitoramento pausado",
+    "monitoringPausedNote": "As métricas exibidas estão congeladas; a coleta em segundo plano pode continuar.",
+    "monitoringLiveNote": "As métricas são atualizadas automaticamente."
   },
   "es": {
     "version": "Versión",
@@ -255,7 +267,13 @@
     "metricRam": "Memoria",
     "metricGpu": "Procesador gráfico",
     "metricIntegratedGpu": "Procesador gráfico integrado",
-    "metricStorage": "Unidad de almacenamiento"
+    "metricStorage": "Unidad de almacenamiento",
+    "monitoring": "Monitorización",
+    "pauseMonitoring": "Pausar monitorización",
+    "resumeMonitoring": "Reanudar monitorización",
+    "monitoringPaused": "Monitorización en pausa",
+    "monitoringPausedNote": "Las métricas visibles están congeladas; la recopilación en segundo plano puede continuar.",
+    "monitoringLiveNote": "Las métricas se actualizan automáticamente."
   },
   "de-DE": {
     "version": "Version",
@@ -341,6 +359,12 @@
     "metricRam": "Arbeitsspeicher",
     "metricGpu": "Grafikprozessor",
     "metricIntegratedGpu": "Integrierter Grafikprozessor",
-    "metricStorage": "Speicherlaufwerk"
+    "metricStorage": "Speicherlaufwerk",
+    "monitoring": "Überwachung",
+    "pauseMonitoring": "Überwachung pausieren",
+    "resumeMonitoring": "Überwachung fortsetzen",
+    "monitoringPaused": "Überwachung pausiert",
+    "monitoringPausedNote": "Die angezeigten Messwerte sind eingefroren; die Erfassung im Hintergrund kann weiterlaufen.",
+    "monitoringLiveNote": "Die Messwerte werden automatisch aktualisiert."
   }
 }
