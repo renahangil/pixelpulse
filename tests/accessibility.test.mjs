@@ -102,15 +102,20 @@ test("General keeps the taskbar preference optional and tray recovery in place",
   assert.match(read("src-tauri/src/settings.rs"), /pub hide_taskbar: bool/);
 });
 
-test("explicit native readout restores focus, waits for the popup and announces only once", () => {
+test("native readout waits for popup, restores focus and uses a single semantic focus route", () => {
   const main = read("src/main.ts");
   const native = read("src-tauri/src/lib.rs");
+  const helper = read("src/ui/menu-readout.ts");
   assert.match(main, /await Promise\.race\(\[/);
   assert.match(main, /document\.hasFocus\(\) && !document.hidden/);
-  assert.match(main, /origin === "menu" && !await waitForMenuFocus\(revision\)/);
-  assert.match(main, /MENU_FOCUS_TIMEOUT_MS = 1500/);
-  assert.match(main, /origin === "menu" \? MENU_ANNOUNCEMENT_DELAY_MS : 50/);
-  assert.match(native, /READ_MENU_ID[\s\S]*?window.set_focus\(\)[\s\S]*?emit_to\("main", "read-metrics-requested"/);
+  assert.match(main, /await invoke\("focus_readout"\)/);
+  assert.match(main, /if \(island && focusMenuReadout\(island, label\)\) return/);
+  assert.match(native, /READ_MENU_ID[\s\S]*?emit_to\("main", "read-metrics-requested"/);
+  assert.match(read("src-tauri/src/commands.rs"), /pub fn focus_readout[\s\S]*?island_only\(&window\)\?[\s\S]*?window.set_focus\(\)/);
+  assert.match(helper, /target.tabIndex = -1/);
+  assert.match(helper, /target.setAttribute\("aria-label", label\)/);
+  assert.match(helper, /target.addEventListener\("blur",/);
+  assert.match(helper, /document.activeElement === target/);
 });
 test("comma shortcut is spelled out in every spoken locale", () => {
   const words = {"en-US":"Control plus comma","pt-BR":"Control mais vírgula","es":"Control más coma","de-DE":"Strg plus Komma"};

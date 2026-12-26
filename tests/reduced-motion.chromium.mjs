@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import ts from "typescript";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const browser = [
@@ -123,6 +124,34 @@ try {
     assert.deepEqual(await read(), baseline);
     console.log("MOTION_PASS systemReduced=" + reduced + "; baseline=" + baseline.animation +
       " " + baseline.duration + "; enabled=none 0s; restored=" + baseline.animation + " " + baseline.duration);
+  }
+  // Exercise the actual focus helper in Chromium. This checks the accessible
+  // name and focus, not speech output from a particular screen reader.
+  await command("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await command("Accessibility.enable");
+  const source = await readFile(join(root, "src", "ui", "menu-readout.ts"), "utf8");
+  const { outputText } = ts.transpileModule(source.replace("export function", "function"), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
+  });
+  await evaluate(outputText + "\n;globalThis.focusMenuReadout = focusMenuReadout;");
+  await evaluate("document.getElementById('island').tabIndex = 0");
+  const count = () => evaluate("document.querySelectorAll('[data-menu-readout]').length");
+  assert.equal(await count(), 0);
+  for (const mode of ["Collapsed", "Expanded"]) {
+    await evaluate("document.getElementById('island').dataset.mode = " + JSON.stringify(mode));
+    const label = "Hardware readout. CPU 11 percent. RAM 22 percent. GPU N/A. Disk 33 percent.";
+    for (let repeat = 0; repeat < 2; repeat++) {
+      assert.equal(await evaluate("focusMenuReadout(document.getElementById('island'), " + JSON.stringify(label) + ")"), true);
+      assert.equal(await count(), 1);
+      assert.equal(await evaluate("document.activeElement.tabIndex"), -1);
+      const tree = await command("Accessibility.getFullAXTree");
+      const focused = tree.nodes.find(node => node.role?.value === "group" &&
+        node.name?.value === label && node.properties?.some(p => p.name === "focused" && p.value.value === true));
+      assert.ok(focused, "Accessible tree must expose the focused named group");
+    }
+    await evaluate("document.getElementById('island').focus()");
+    assert.equal(await count(), 0);
+    console.log("READOUT_FOCUS_PASS mode=" + mode + "; repeated explicit focus; cleanup on blur");
   }
 } finally {
   if (socket?.readyState === WebSocket.OPEN) {

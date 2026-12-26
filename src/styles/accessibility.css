@@ -65,6 +65,7 @@
 nav { overflow-y: auto; min-height: 0; }
 nav button { overflow-wrap: anywhere; flex-shrink: 0; }
 :root[data-reduced-motion] #island #details { animation: none; }
+:root #island:has([data-menu-readout]:focus),
 :root #island:focus-visible { outline: 2px solid var(--a-focus, var(--cpu-light)); }
 :root :is(button, select, input):focus-visible { outline: 2px solid var(--a-focus, var(--cpu-light)); outline-offset: 2px; }
 .read-metrics { border: 1px solid var(--cpu-light); background: var(--surface-opaque); color: var(--text-primary); border-radius: 4px; padding: 7px 10px; cursor: pointer; }
@@ -77,7 +78,7 @@ nav button { overflow-wrap: anywhere; flex-shrink: 0; }
   :root .block::before, :root .block::after { background: transparent; }
   :root .dot { forced-color-adjust: none; background: CanvasText; opacity: 1; }
   :root .dot.is-highest { background: Highlight; border-color: HighlightText; }
-  :root :is(button, select, input):focus-visible, :root #island:focus-visible { outline: 2px solid Highlight; }
+  :root :is(button, select, input):focus-visible, :root #island:has([data-menu-readout]:focus), :root #island:focus-visible { outline: 2px solid Highlight; }
   :root nav button[aria-current="page"] { border: 2px solid Highlight; }
 }
 

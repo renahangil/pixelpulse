@@ -114,6 +114,16 @@ pub async fn open_context_menu(
     window.popup_menu(&menu).map_err(|error| error.to_string())
 }
 
+/// Restore native focus only for an explicit menu readout, after the popup closes.
+#[tauri::command]
+pub fn focus_readout(window: WebviewWindow, settings: State<'_, Settings>) -> Result<(), String> {
+    island_only(&window)?;
+    if !settings.preferences().accessibility.announcements {
+        return Ok(());
+    }
+    window.set_focus().map_err(|error| error.to_string())
+}
+
 #[derive(serde::Serialize)]
 pub struct Configuration {
     preferences: Preferences,

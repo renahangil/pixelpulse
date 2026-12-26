@@ -67,3 +67,24 @@ The Settings heading and distribution identify LocalTest. Do not install the
 test MSIX or trust a test certificate on the production machine for this
 procedure. Exit the candidate normally before reopening the Store version.
 No additional configuration is required in a normal Store deployment.
+
+## 6. Post-release cleanup of CI test artifacts
+
+Only after the approved release, private Store package handoff, and final
+acceptance evidence have been verified, inventory repository Actions artifacts
+across all runs (including failed/cancelled runs and older names). Record
+artifact ID, run ID, commit SHA, name, expiry, digest and disposition.
+Keep test artifacts available during active validation. Do not delete runs,
+logs, CodeQL results, tags, release metadata, or any production Store package.
+Archive the required evidence privately before deletion.
+
+Use the GitHub Actions run summary's artifact delete control or the GitHub REST
+API's Delete an artifact endpoint. Review the exact artifact IDs with the
+maintainer before deletion; this operation is irreversible. Do not extend
+normal CI permission to actions:write. Use an authorized maintainer session
+for the final, explicit cleanup. Verify the artifact list afterward and
+record deleted/already expired IDs. Previously downloaded copies cannot be
+revoked. Test uploads currently expire after 14 days, but explicitly remove
+remaining obsolete test artifacts at the end of the release.
+
+[Removing workflow artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/remove-workflow-artifacts)

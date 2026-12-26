@@ -25,6 +25,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::set_mode,
             commands::open_context_menu,
+            commands::focus_readout,
             commands::get_snapshot,
             commands::get_glass_mode,
             commands::set_ui_visibility,
@@ -44,14 +45,8 @@ pub fn run() {
             if event.id().as_ref() == commands::EXIT_MENU_ID {
                 app.exit(0);
             } else if event.id().as_ref() == commands::READ_MENU_ID {
-                // Explicit native menu action: return focus to the island before
-                // its webview announces. The webview waits for actual focus.
-                if let Some(window) = app.get_webview_window("main") {
-                    if let Err(error) = window.set_focus() {
-                        eprintln!("[readout] {error}");
-                    }
-                    let _ = app.emit_to("main", "read-metrics-requested", ());
-                }
+                // The webview waits for the popup to close before restoring focus.
+                let _ = app.emit_to("main", "read-metrics-requested", ());
             } else if event.id().as_ref() == tray::FOCUS_ID {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.show();

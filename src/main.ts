@@ -4,6 +4,7 @@ import { renderMetrics, syncVolumeRows, type Snapshot } from "./ui/metrics";
 import { t, useLanguage } from "./ui/i18n";
 import type { Configuration, Preferences } from "./ui/configuration";
 import { applyAccessibility, metricSummary } from "./ui/accessibility";
+import { focusMenuReadout } from "./ui/menu-readout";
 
 // Use "click-only" to disable hover. All delays are in milliseconds.
 const INTERACTION_MODE = "hover-click" as "hover-click" | "click-only";
@@ -43,7 +44,7 @@ let collapseTimer: number | undefined;
 let announcementTimer: number | undefined;
 let menuOperation: Promise<unknown> | undefined;
 const MENU_FOCUS_TIMEOUT_MS = 1500;
-const MENU_ANNOUNCEMENT_DELAY_MS = 200;
+const MENU_SETTLE_MS = 100;
 
 function render(): void {
   if (document.hidden || !latest) return;
@@ -148,18 +149,23 @@ let readoutRevision = 0;
 // A native popup temporarily owns accessibility focus. Wait only for this
 // explicit request; never continuously poll or announce on a focus event.
 async function waitForMenuFocus(revision: number): Promise<boolean> {
-  const deadline = performance.now() + MENU_FOCUS_TIMEOUT_MS;
   if (menuOperation) {
-    await Promise.race([
-      menuOperation.catch(() => undefined),
-      new Promise<void>(resolve => window.setTimeout(resolve, MENU_FOCUS_TIMEOUT_MS)),
+    const closed = await Promise.race([
+      menuOperation.then(() => true, () => false),
+      new Promise<boolean>(resolve => window.setTimeout(() => resolve(false), MENU_FOCUS_TIMEOUT_MS)),
     ]);
+    if (!closed) return false;
   }
+  // The popup may restore focus asynchronously. Request native focus only
+  // after the popup command returns and only for the selected Read action.
+  await new Promise<void>(resolve => window.setTimeout(resolve, MENU_SETTLE_MS));
+  if (disposed || revision !== readoutRevision || !configuration?.preferences.accessibility.announcements) return false;
+  if (!document.hasFocus() || document.hidden) {
+    await invoke("focus_readout").catch(console.error);
+  }
+  const deadline = performance.now() + MENU_FOCUS_TIMEOUT_MS;
   while (!disposed && revision === readoutRevision) {
-    if (document.hasFocus() && !document.hidden) {
-      island?.focus({ preventScroll: true });
-      return true;
-    }
+    if (document.hasFocus() && !document.hidden) return true;
     if (performance.now() >= deadline) break;
     await new Promise<void>(resolve => window.setTimeout(resolve, 50));
   }
@@ -185,14 +191,20 @@ async function requestReadout(origin: "keyboard" | "menu" = "keyboard"): Promise
   const announcement = document.querySelector("#metric-announcement")!;
   announcement.textContent = "";
   if (!configuration?.preferences.accessibility.announcements) return;
-  if (origin === "menu" && !await waitForMenuFocus(revision)) return;
-  if (disposed || revision !== readoutRevision) return;
+  if (origin === "menu") {
+    if (!await waitForMenuFocus(revision)) return;
+    if (disposed || revision !== readoutRevision || !configuration?.preferences.accessibility.announcements) return;
+    const label = [t("metricReadout"), ...items].join(". ");
+    if (island && focusMenuReadout(island, label)) return;
+    // Only use the previous live region if the focus target could not be focused.
+    if (!document.hasFocus() || document.hidden) return;
+  }
   announcementTimer = window.setTimeout(() => {
     if (configuration?.preferences.accessibility.announcements && revision === readoutRevision
         && (origin !== "menu" || (document.hasFocus() && !document.hidden))) {
       announcement.textContent = items.join(". ");
     }
-  }, origin === "menu" ? MENU_ANNOUNCEMENT_DELAY_MS : 50);
+  }, 50);
 }
 
 island?.addEventListener("focus", () => {
@@ -219,7 +231,7 @@ window.addEventListener("keydown", (event) => {
     clearTimers();
     renderInteraction();
     followPointer();
-  } else if ((event.key === "Enter" || event.key === " ") && event.target === island) {
+  } else if ((event.key === "Enter" || event.key === " ") && (event.target === island || (event.target instanceof HTMLElement && event.target.hasAttribute("data-menu-readout")))) {
     event.preventDefault();
     togglePin();
   }

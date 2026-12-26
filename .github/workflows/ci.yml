@@ -38,7 +38,7 @@ jobs:
         run: npm ci
       - name: Test accessibility contracts
         run: node --test tests/accessibility.test.mjs
-      - name: Verify reduced motion in Chromium
+      - name: Verify reduced motion and readout focus in Chromium
         run: node tests/reduced-motion.chromium.mjs
       - name: Validate LocalTest launcher syntax
         shell: powershell
