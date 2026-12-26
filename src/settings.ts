@@ -4,6 +4,7 @@ import { t, useLanguage, type Language, type TextKey } from "./ui/i18n";
 import type { Configuration, Gpu, Preferences } from "./ui/configuration";
 import { applyAccessibility, metricSummary, type Accessibility, type Palette } from "./ui/accessibility";
 import type { Snapshot } from "./ui/metrics";
+import { createLanguageSelect } from "./ui/language-select";
 
 type Section = "diagnostics" | "devices" | "general" | "language" | "accessibility" | "version";
 const panel = document.querySelector<HTMLElement>("#panel")!;
@@ -103,18 +104,10 @@ function render(): void {
   }
 
   if (section === "language") {
-    const select = node("select");
-    for (const [value, name] of [["de-DE", "Deutsch"], ["en-US", "English (US)"], ["es", "Español"], ["pt-BR", "Português (Brasil)"]]) {
-      const entry = node("option", name);
-      entry.value = value;
-      entry.selected = value === config?.preferences.language;
-      select.append(entry);
-    }
-    select.disabled = busy || !config;
-    select.setAttribute("aria-label", t("language"));
+    const select = createLanguageSelect(config?.preferences.language, t("language"), busy || !config);
     select.addEventListener("change", () => {
       const language = select.value as Language;
-      void changePreference("set_language", { language }, "select");
+      void changePreference("set_language", { language }, "#language-select");
     });
     panel.append(select);
     return;

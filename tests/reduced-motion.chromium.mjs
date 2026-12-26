@@ -153,6 +153,42 @@ try {
     assert.equal(await count(), 0);
     console.log("READOUT_FOCUS_PASS mode=" + mode + "; repeated explicit focus; cleanup on blur");
   }
+
+  // Exercise the real language selector in the same isolated Chromium profile.
+  const languageSource = await readFile(join(root, "src", "ui", "language-select.ts"), "utf8");
+  const languageScript = ts.transpileModule(languageSource
+    .replace(/^import type[^\n]+\n/m, "").replace("export function", "function"), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
+  }).outputText;
+  await evaluate(languageScript + "\n;globalThis.createLanguageSelect = createLanguageSelect;");
+  const settingsCss = await readFile(join(root, "src", "styles", "settings.css"), "utf8");
+  await evaluate("document.head.append(Object.assign(document.createElement('style'), {textContent: " + JSON.stringify(settingsCss) + "}))");
+  const expectedLanguages = ["Deutsch", "English (US)", "Español", "Português (Brasil)"];
+  const rich = await evaluate("CSS.supports('appearance','base-select') && CSS.supports('selector(::picker(select))')");
+  await evaluate("document.body.append(createLanguageSelect('en-US', 'Language', false))");
+  assert.deepEqual(await evaluate("Array.from(document.querySelector('#language-select').options, o => o.textContent)"), expectedLanguages);
+  assert.equal(await evaluate("document.querySelector('#language-select').value"), "en-US");
+  await evaluate("document.querySelector('#language-select').focus()");
+  const languageTree = await command("Accessibility.getFullAXTree");
+  assert.ok(languageTree.nodes.some(n => n.role?.value === "combobox" && n.name?.value === "Language"), "Native language combobox accessible name");
+  if (rich) {
+    assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('#language-select option .language-flag'), e => e.dataset.country)"), ["de", "us", "es", "br"]);
+    assert.equal(await evaluate("document.querySelector('#language-select selectedcontent .language-flag').dataset.country"), "us");
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('#language-select')).appearance"), "base-select");
+    await evaluate("document.querySelector('#language-select').value = 'pt-BR'");
+    assert.equal(await evaluate("document.querySelector('#language-select selectedcontent .language-flag').dataset.country"), "br");
+    await command("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] });
+    await poll(() => evaluate("matchMedia('(forced-colors: active)').matches"), "forced colors");
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('#language-select option .language-flag')).display"), "none");
+    assert.equal(await evaluate("document.querySelector('#language-select').value"), "pt-BR");
+    await command("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "none" }] });
+  }
+  await evaluate("document.querySelector('#language-select').remove(); { const saved = CSS.supports; try { CSS.supports = () => false; document.body.append(createLanguageSelect('es', 'Language', true)); } finally { CSS.supports = saved; } }");
+  assert.deepEqual(await evaluate("Array.from(document.querySelector('#language-select').options, o => o.textContent)"), expectedLanguages);
+  assert.equal(await evaluate("document.querySelector('#language-select').value"), "es");
+  assert.equal(await evaluate("document.querySelector('#language-select').disabled"), true);
+  assert.equal(await evaluate("document.querySelectorAll('#language-select .language-flag').length"), 0);
+  console.log("LANGUAGE_SELECT_PASS rich=" + rich + "; alphabetical names; selection; accessible combobox; native fallback");
 } finally {
   if (socket?.readyState === WebSocket.OPEN) {
     // Browser.close may close the socket before acknowledging the command.

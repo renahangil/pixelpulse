@@ -124,3 +124,26 @@ test("comma shortcut is spelled out in every spoken locale", () => {
     assert.ok(catalog[locale].cachedMetricsNote.includes(word));
   }
 });
+
+test("language picker retains native alphabetical names and decorative local flags", () => {
+  const source = read("src/ui/language-select.ts");
+  const settingsSource = read("src/settings.ts");
+  const styles = read("src/styles/settings.css");
+  const choices = [...source.matchAll(/\["([^"]+)", "([^"]+)", "([^"]+)"\]/g)].map(m => m.slice(1));
+  assert.deepEqual(choices, [
+    ["de-DE", "Deutsch", "de"], ["en-US", "English (US)", "us"],
+    ["es", "Español", "es"], ["pt-BR", "Português (Brasil)", "br"],
+  ]);
+  assert.match(source, /flag.setAttribute\("aria-hidden", "true"\)/);
+  assert.match(source, /option.append\(title, flag\)/);
+  assert.match(source, /option.textContent = name/);
+  assert.match(source, /option.lang = value/);
+  assert.match(settingsSource, /createLanguageSelect\(config\?\.preferences\.language/);
+  assert.match(settingsSource, /changePreference\("set_language", \{ language \}, "#language-select"\)/);
+  assert.match(styles, /#language-select, #language-select::picker\(select\) \{ appearance: base-select; \}/);
+  assert.match(styles, /@media \(forced-colors: active\)[\s\S]*?\.language-flag \{ display: none/);
+  for (const [, , country] of choices) {
+    assert.ok(styles.includes('url("../assets/flags/' + country + '.svg")'));
+    assert.match(read("src/assets/flags/" + country + ".svg"), /^<svg /);
+  }
+});
