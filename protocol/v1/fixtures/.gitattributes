@@ -1,0 +1,2 @@
+# Protocol fixtures are wire-format bytes; keep LF on every platform.
+*.txt text eol=lf
