@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { t, type TextKey } from "./i18n";
-import { candidatePort, canVerify, discoveryState, verificationMessage, type Candidate, type DiscoverySnapshot } from "./external-display-model";
+import { candidatePort, canVerify, discoveryState, verificationHint, verificationMessage, type Candidate, type DiscoverySnapshot } from "./external-display-model";
 
 export interface ExternalDisplaysView {
   refresh(): Promise<void>;
@@ -40,12 +40,14 @@ export function mountExternalDisplays(panel: HTMLElement): ExternalDisplaysView 
   verify.type = "button";
   verify.id = "external-display-verify";
   verify.textContent = t("displayVerify");
+  const hint = document.createElement("p");
+  hint.id = "external-display-hint";
   const result = document.createElement("p");
   result.id = "external-display-result";
   result.setAttribute("role", "status");
   result.setAttribute("aria-atomic", "true");
-  verify.setAttribute("aria-describedby", result.id);
-  choices.append(legend, list, consentLabel, verify);
+  verify.setAttribute("aria-describedby", `${hint.id} ${result.id}`);
+  choices.append(legend, list, consentLabel, verify, hint);
   panel.append(explanation, rescan, status, choices, result);
 
   let disposed = false;
@@ -61,7 +63,11 @@ export function mountExternalDisplays(panel: HTMLElement): ExternalDisplaysView 
   }
   function updateControls(): void {
     consent.disabled = !selected || verifying;
-    verify.setAttribute("aria-disabled", String(!canVerify(snapshot, selected, consent.checked, verifying || requesting)));
+    const busy = verifying || requesting;
+    // Keep the button focusable, but reject activation until all prerequisites hold.
+    verify.setAttribute("aria-disabled", String(!canVerify(snapshot, selected, consent.checked, busy)));
+    const guidance = t(verificationHint(snapshot, selected, consent.checked, busy));
+    if (hint.textContent !== guidance) hint.textContent = guidance;
     for (const radio of list.querySelectorAll<HTMLInputElement>("input")) radio.disabled = verifying;
     rescan.setAttribute("aria-disabled", String(requesting || verifying));
   }
