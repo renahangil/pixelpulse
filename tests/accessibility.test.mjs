@@ -241,3 +241,36 @@ test("external verification is Settings-only, explicitly approved, and never act
     for (const key of ["displaySelect","displayConsent","displayVerify","displayVerifying","displayCompatible","displayDenied","displayBusy","displayStale","displayDisconnected","displayTimeout","displayIncompatible","displayVerifyUnavailable"]) assert.ok(locale[key]);
   }
 });
+
+test("verification guidance reflects selection, consent, busy and stale states", async () => {
+  const { canVerify, verificationHint } = await import("../src/ui/external-display-model.ts");
+  const candidate = { interface_id: "opaque", port_name: "COM3" };
+  const snapshot = { revision: 2, ready: true, available: true, candidates: [candidate] };
+  for (const [current, selection, consent, busy, hint] of [
+    [snapshot, undefined, false, false, "displayHintSelect"],
+    [snapshot, candidate, false, false, "displayHintAuthorize"],
+    [snapshot, candidate, true, false, "displayHintReady"],
+    [snapshot, candidate, true, true, "displayHintBusy"],
+    [undefined, candidate, true, false, "displayHintSelect"],
+    [{...snapshot, candidates: []}, candidate, true, false, "displayHintSelect"],
+    [{...snapshot, ready: false}, candidate, true, false, "displayHintSelect"],
+    [{...snapshot, available: false}, candidate, true, false, "displayHintSelect"],
+  ]) {
+    assert.equal(verificationHint(current, selection, consent, busy), hint);
+    assert.equal(canVerify(current, selection, consent, busy), hint === "displayHintReady");
+    for (const locale of Object.values(catalog)) assert.ok(locale[hint]);
+  }
+});
+test("verification guidance is visible, focusable via button description and blocks unauthorized activation", () => {
+  const view = read("src/ui/external-display.ts");
+  const styles = read("src/styles/settings.css");
+  assert.match(view, /hint\.id = "external-display-hint"/);
+  assert.match(view, /verify\.setAttribute\("aria-describedby", `\$\{hint\.id\} \$\{result\.id\}`\)/);
+  assert.match(view, /choices\.append\(legend, list, consentLabel, verify, hint\)/);
+  assert.match(view, /verify\.setAttribute\("aria-disabled", String\(!canVerify\(/);
+  assert.match(view, /if \(hint\.textContent !== guidance\) hint\.textContent = guidance/);
+  assert.match(view, /if \(disposed \|\| !snapshot \|\| !selected \|\| !canVerify\([^\n]+\)\) return;/);
+  assert.doesNotMatch(view, /verify\.disabled\s*=/);
+  assert.match(styles, /#external-display-verify\[aria-disabled="true"\]/);
+  assert.match(styles, /#external-display-hint \{[^}]+color: var\(--text-primary\)/);
+});
