@@ -36,6 +36,17 @@ jobs:
           rustup default stable
       - name: Install frontend dependencies
         run: npm ci
+      - name: Test accessibility contracts
+        run: node --test tests/accessibility.test.mjs
+      - name: Verify reduced motion and readout focus in Chromium
+        run: node tests/reduced-motion.chromium.mjs
+      - name: Validate LocalTest launcher syntax
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'scripts/Start-LocalTest.ps1').Path, [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { throw ($errors | Out-String) }
       - name: Build frontend
         run: npm run build
       - name: Check Rust formatting
@@ -59,12 +70,13 @@ jobs:
         run: cargo build --release --locked --example coletor_cli
       - name: Archive candidate binaries
         if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: PixelPulse-Windows-x64-local-test
           path: |
             src-tauri/target/msix/*.msix
             src-tauri/target/release/pixelpulse.exe
+            scripts/Start-LocalTest.ps1
             src-tauri/target/release/examples/coletor_cli.exe
           if-no-files-found: error
           retention-days: 14

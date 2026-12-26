@@ -31,16 +31,12 @@ function setText(element: HTMLElement | null, text: string): void {
   if (element && element.textContent !== text) element.textContent = text;
 }
 
-function setAttribute(element: HTMLElement, name: string, value: string): void {
-  if (element.getAttribute(name) !== value) element.setAttribute(name, value);
-}
-
 class SegmentedBar {
   private readonly blocks: HTMLSpanElement[];
   private lit = 0;
   private readonly output: HTMLElement | null;
 
-  constructor(private readonly element: HTMLElement, output: HTMLElement | null) {
+  constructor(element: HTMLElement, output: HTMLElement | null) {
     this.output = output;
     this.blocks = Array.from({ length: BLOCK_COUNT }, () => {
       const block = document.createElement("span");
@@ -50,7 +46,6 @@ class SegmentedBar {
     });
     // Allocate the 16 elements once and reuse them across samples.
     element.append(...this.blocks);
-    setAttribute(element, "aria-valuetext", t("na"));
   }
 
   update(value: number | null): void {
@@ -62,12 +57,6 @@ class SegmentedBar {
     this.lit = next;
     const text = value === null ? "—" : `${Math.round(value)}%`;
     setText(this.output, text);
-    if (value === null) {
-      if (this.element.hasAttribute("aria-valuenow")) this.element.removeAttribute("aria-valuenow");
-    } else {
-      setAttribute(this.element, "aria-valuenow", String(Math.round(value)));
-    }
-    setAttribute(this.element, "aria-valuetext", value === null ? t("na") : text);
   }
 }
 
@@ -103,11 +92,7 @@ export function syncVolumeRows(volumes: readonly Volume[]): void {
       label.textContent = volume.letter;
       const element = document.createElement("span");
       element.className = "bar";
-      element.setAttribute("role", "progressbar");
-      element.setAttribute("aria-label", volume.letter);
-      element.setAttribute("aria-valuemin", "0");
-      element.setAttribute("aria-valuemax", "100");
-      const output = document.createElement("output");
+      const output = document.createElement("span");
       output.className = "pixel-number";
       output.textContent = "—";
       if (icon) row.append(icon);

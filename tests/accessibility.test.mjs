@@ -1,0 +1,155 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+const catalog = JSON.parse(read("src/ui/locales.json"));
+const css = read("src/styles/accessibility.css");
+const settings = read("src/settings.html");
+
+test("all locales contain exactly the same nonempty keys", () => {
+  const expected = Object.keys(catalog["en-US"]).sort();
+  assert.deepEqual(Object.keys(catalog).sort(), ["de-DE", "en-US", "es", "pt-BR"]);
+  for (const locale of Object.values(catalog)) {
+    assert.deepEqual(Object.keys(locale).sort(), expected);
+    assert.ok(Object.values(locale).every(value => typeof value === "string" && value.trim()));
+  }
+});
+
+test("Accessibility follows Language, before Version; live regions exist in both surfaces", () => {
+  const sections = [...settings.matchAll(/data-section="([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(sections.slice(-3), ["language", "accessibility", "version"]);
+  const island = read("src/index.html");
+  assert.match(island, /id="summary" aria-hidden="true"/);
+  assert.match(island, /class="metrics" aria-hidden="true"/);
+  assert.match(island, /id="accessible-readout"[^>]+aria-live="off"/);
+  assert.doesNotMatch(island, /role="progressbar"|<output\b/);
+  assert.doesNotMatch(read("src/ui/metrics.ts"), /aria-valuenow|role", "progressbar/);
+  for (const html of [settings, island]) {
+    assert.match(html, /id="metric-announcement"[^>]+role="status"[^>]+aria-atomic="true"/);
+  }
+});
+
+function luminance(hex) {
+  const channels = hex.slice(1).match(/../g).map(v => parseInt(v, 16) / 255)
+    .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+function ratio(a, b) {
+  const [lo, hi] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+  return (hi + 0.05) / (lo + 0.05);
+}
+for (const name of ["high-contrast-dark", "high-contrast-light", "color-vision"]) {
+  test(name + " color tokens meet AA target pairs", () => {
+    const block = css.split('data-palette="' + name + '"] {')[1].split("}")[0];
+    const tokens = Object.fromEntries([...block.matchAll(/--([\w-]+):\s*(#[\da-f]{6})/gi)].map(m => [m[1], m[2]]));
+    const pairs = [
+      ...["surface-opaque", "a-nav", "a-active", "a-select", "a-feedback"].flatMap(bg =>
+        ["text-primary", "text-secondary"].map(fg => [fg, bg, 4.5])),
+      ...["cpu", "ram", "gpu", "ssd"].map(metric => [metric + "-base", "surface-opaque", 3]),
+      ...["surface-opaque", "a-nav", "a-active", "a-select"].map(bg => ["a-focus", bg, 3]),
+      ["edge", "surface-opaque", 3],
+      ["cpu-light", "surface-opaque", 4.5]
+    ];
+    for (const [fg, bg, target] of pairs) {
+      assert.ok(tokens[fg] && tokens[bg], fg + " and " + bg + " must exist");
+      const result = ratio(tokens[fg], tokens[bg]);
+      assert.ok(result >= target, fg + "/" + bg + ": " + result.toFixed(2));
+    }
+  });
+}
+
+test("palette previews retain native options, accessible labels and feature fallback", () => {
+  const source = read("src/settings.ts");
+  const styles = read("src/styles/settings.css");
+  const tokens = read("src/styles/tokens.css");
+  assert.match(source, /select\.name = "palette"/);
+  assert.match(source, /entry\.value = key/);
+  assert.match(source, /sample\.setAttribute\("aria-hidden", "true"\)/);
+  assert.match(source, /entry\.append\(palettePreview\(key\), title\)/);
+  assert.match(source, /entry\.textContent = t\(text\)/);
+  assert.match(source, /CSS\.supports\("appearance", "base-select"\)/);
+  assert.match(styles, /#palette, #palette::picker\(select\) \{ appearance: base-select; \}/);
+  assert.match(styles, /@media \(forced-colors: active\)[\s\S]*?\.palette-preview, \.palette-fallback \{ display: none/);
+  assert.match(tokens, /:root,\s*\.palette-preview \{/);
+  for (const name of ["high-contrast-dark", "high-contrast-light", "color-vision"]) {
+    assert.ok(css.includes('.palette-preview[data-palette="' + name + '"]'));
+  }
+  for (const metric of ["cpu", "ram", "gpu", "ssd"]) {
+    assert.ok(styles.includes(".palette-swatch." + metric + " { background: var(--" + metric + "-base); }"));
+  }
+});
+
+
+test("explicit readout is separate from render and offers a native menu route", () => {
+  const main = read("src/main.ts");
+  assert.match(main, /event.key.toLowerCase\(\) === "m" && event.ctrlKey && event.shiftKey/);
+  assert.match(main, /listen\("read-metrics-requested"/);
+  assert.doesNotMatch(main.match(/function render\(\): void \{[^}]*\}/)[0], /updateAccessibleSnapshot|requestReadout|announcement/);
+  assert.match(read("src-tauri/src/commands.rs"), /READ_MENU_ID/);
+  for (const locale of Object.values(catalog)) assert.ok(locale.metricCpu && locale.metricRam && locale.metricGpu);
+});
+test("reduce motion disables reveal and animated resizing; German retains the pixel typeface", () => {
+  assert.match(css, /data-reduced-motion\] #island #details \{ animation: none; \}/);
+  assert.match(read("src/main.ts"), /reduced_motion \|\| matchMedia\("\(prefers-reduced-motion: reduce\)"\).matches \? 0 : 155/);
+  assert.doesNotMatch(css, /:lang\(de\)[^{]*\{[^}]*font-family:/);
+});
+test("General keeps the taskbar preference optional and tray recovery in place", () => {
+  assert.match(settings, /data-section="general"/);
+  const tray = read("src-tauri/src/tray.rs");
+  assert.ok(tray.indexOf(".build(app)?") < tray.indexOf("set_skip_taskbar(true)"));
+  assert.match(tray, /set_skip_taskbar\(false\)/);
+  assert.match(read("src-tauri/src/settings.rs"), /pub hide_taskbar: bool/);
+});
+
+test("native readout waits for popup, restores focus and uses a single semantic focus route", () => {
+  const main = read("src/main.ts");
+  const native = read("src-tauri/src/lib.rs");
+  const helper = read("src/ui/menu-readout.ts");
+  assert.match(main, /await Promise\.race\(\[/);
+  assert.match(main, /document\.hasFocus\(\) && !document.hidden/);
+  assert.match(main, /await invoke\("focus_readout"\)/);
+  assert.match(main, /if \(island && focusMenuReadout\(island, label\)\) return/);
+  assert.match(native, /READ_MENU_ID[\s\S]*?emit_to\("main", "read-metrics-requested"/);
+  assert.match(read("src-tauri/src/commands.rs"), /pub fn focus_readout[\s\S]*?island_only\(&window\)\?[\s\S]*?window.set_focus\(\)/);
+  assert.match(helper, /target.tabIndex = -1/);
+  assert.match(helper, /target.setAttribute\("aria-label", label\)/);
+  assert.match(helper, /target.addEventListener\("blur",/);
+  assert.match(helper, /document.activeElement === target/);
+});
+test("comma shortcut is spelled out in every spoken locale", () => {
+  const words = {"en-US":"Control plus comma","pt-BR":"Control mais vírgula","es":"Control más coma","de-DE":"Strg plus Komma"};
+  for (const [locale, word] of Object.entries(words)) {
+    assert.ok(catalog[locale].island.includes(word));
+    assert.ok(catalog[locale].cachedMetricsNote.includes(word));
+  }
+});
+
+test("language picker retains native alphabetical names and decorative local flags", () => {
+  const source = read("src/ui/language-select.ts");
+  const settingsSource = read("src/settings.ts");
+  const styles = read("src/styles/settings.css");
+  const choices = [...source.matchAll(/\["([^"]+)", "([^"]+)", "([^"]+)"\]/g)].map(m => m.slice(1));
+  assert.deepEqual(choices, [
+    ["de-DE", "Deutsch", "de"], ["en-US", "English (US)", "us"],
+    ["es", "Español", "es"], ["pt-BR", "Português (Brasil)", "br"],
+  ]);
+  assert.match(source, /flag.setAttribute\("aria-hidden", "true"\)/);
+  assert.match(source, /option.append\(title, flag\)/);
+  assert.match(source, /option.textContent = name/);
+  assert.match(source, /option.lang = value/);
+  assert.match(settingsSource, /createLanguageSelect\(config\?\.preferences\.language/);
+  assert.match(settingsSource, /changePreference\("set_language", \{ language \}, "#language-select"\)/);
+  assert.match(styles, /#language-select, #language-select::picker\(select\) \{ appearance: base-select; \}/);
+  assert.match(styles, /@media \(forced-colors: active\)[\s\S]*?\.language-flag \{ display: none/);
+  const flagStyle = styles.match(/\.language-flag \{([^}]+)\}/)[1];
+  assert.match(flagStyle, /width: 24px/);
+  assert.match(flagStyle, /height: 16px/);
+  assert.match(flagStyle, /margin-inline-start: auto/);
+  assert.match(flagStyle, /background-size: contain/);
+  assert.doesNotMatch(flagStyle, /(?:box-shadow|border|outline|padding)(?:-[\w-]+)?:/);
+  for (const [, , country] of choices) {
+    assert.ok(styles.includes('url("../assets/flags/' + country + '.svg")'));
+    assert.match(read("src/assets/flags/" + country + ".svg"), /^<svg /);
+  }
+});

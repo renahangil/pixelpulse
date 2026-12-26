@@ -7,20 +7,25 @@ Generated dependencies, test captures, binaries and package staging are excluded
 | `AGENTS.md` | Engineering, accessibility, performance and validation rules. |
 | `README.md` | Public overview and Windows local test build instructions. |
 | `LICENSE` | GPL-3.0 license text. |
+| `ACCESSIBILITY.md` | Accessibility target, keyboard usage, support and open validation gaps. |
+| `docs/SECURITY_RISKS.md` | Residual security release-gate risk register. |
 | `.gitignore` | Excludes local files, credentials, packages and build output. |
 | `.github/copilot-instructions.md` | Repository guidance for Copilot contributions. |
 | `.github/pull_request_template.md` | PR summary, validation, acceptance and resource impact prompts. |
 | `.github/workflows/ci.yml` | Windows build and packaging, explicit CodeQL and dependency audits, and gated tag promotion. |
 | `.vscode/extensions.json` | Recommended editor extensions. |
+| `tests/accessibility.test.mjs` | Dependency-free locale, semantic markup and WCAG contrast-token checks. |
 | `package.json`, `package-lock.json` | npm scripts, dependencies and pinned dependency tree. |
 | `tsconfig.json`, `vite.config.ts` | TypeScript and multi-entry Vite build configuration. |
 | `src/index.html`, `src/main.ts` | Island markup and interaction, snapshot and visibility logic. |
 | `src/settings.html`, `src/settings.ts` | Settings navigation, hardware inventory, preferences and startup UI. |
+| `src/styles/accessibility.css` | Optional palettes, readable typography, reduced motion and Windows forced colors. |
+| `src/ui/accessibility.ts` | Shared preference application and cached metric readout. |
 | `src/styles/tokens.css` | Shared colors, grid spacing and corner radius. |
 | `src/styles/window.css`, `src/styles/settings.css` | Island and settings layouts and type. |
 | `src/ui/metrics.ts` | Metric rows, segments and collapsed summary rendering. |
 | `src/ui/configuration.ts` | TypeScript contracts for the settings commands and data. |
-| `src/ui/i18n.ts`, `src/ui/locales.json` | Locale selection and the shared English, Portuguese and Spanish catalog. |
+| `src/ui/i18n.ts`, `src/ui/locales.json` | Locale selection and the shared English, Portuguese, Spanish and German catalog. |
 | `src/assets/fonts/` | Local Silkscreen Regular WOFF2 and its OFL notice. |
 | `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` | Rust dependencies, locked versions and release profile. |
 | `src-tauri/.gitignore` | Excludes Cargo output and generated Tauri schemas. |
@@ -40,6 +45,7 @@ Generated dependencies, test captures, binaries and package staging are excluded
 | `src-tauri/icons/` | Master SVG and generated PNG, ICO and ICNS assets used by Tauri and MSIX. |
 | `src-tauri/packaging/AppxManifest.xml` | MSIX identity template, supported Windows family, visual assets and opt-in startup task. |
 | `src-tauri/packaging/build-msix.ps1` | Validates the x64 binary and stages the EXE, manifest, logos and license for MakeAppx. |
+| `scripts/Start-LocalTest.ps1` | Standalone accessibility validation launcher with a separate user profile and blocked startup changes. |
 | `src-tauri/packaging/test-msix.ps1` | Ephemeral hosted-runner signature, install, launch and removal probe; does not modify the distribution artifact. |
 | `docs/DESIGN.md`, `docs/ROADMAP.md` | Visual specification, project history, measurements and future work. |
 | `docs/RELEASING.md` | GitHub rules, release and public visibility procedure. |

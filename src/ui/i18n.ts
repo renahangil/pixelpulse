@@ -5,8 +5,8 @@ export type TextKey = keyof typeof catalog["en-US"];
 
 let active: Language = "en-US";
 export function useLanguage(language: Language): void {
-  active = language;
-  document.documentElement.lang = language;
+  active = Object.prototype.hasOwnProperty.call(catalog, language) ? language : "en-US";
+  document.documentElement.lang = active;
 }
 
 export function t(key: TextKey): string {

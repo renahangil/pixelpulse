@@ -1,4 +1,9 @@
-use std::cell::{Cell, RefCell};
+use std::{
+    cell::{Cell, RefCell},
+    sync::atomic::{AtomicBool, Ordering},
+};
+
+static SUSPENDED: AtomicBool = AtomicBool::new(false);
 
 use windows::Win32::{
     Foundation::{HWND, RECT},
@@ -7,8 +12,8 @@ use windows::Win32::{
         WindowsAndMessaging::{
             EVENT_OBJECT_REORDER, EVENT_OBJECT_SHOW, EVENT_SYSTEM_FOREGROUND, GA_ROOT, GW_HWNDPREV,
             GWL_EXSTYLE, GetAncestor, GetDesktopWindow, GetWindow, GetWindowLongW, GetWindowRect,
-            GetWindowThreadProcessId, HWND_TOPMOST, IsIconic, IsWindowVisible, OBJID_WINDOW,
-            SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SetWindowPos,
+            GetWindowThreadProcessId, HWND_NOTOPMOST, HWND_TOPMOST, IsIconic, IsWindowVisible,
+            OBJID_WINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SetWindowPos,
             WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WS_EX_TOPMOST,
         },
     },
@@ -20,11 +25,33 @@ thread_local! {
 }
 
 pub fn raise(hwnd: HWND) -> windows::core::Result<()> {
+    if SUSPENDED.load(Ordering::Acquire) {
+        return Ok(());
+    }
     // SAFETY: This is the island HWND. Preserve its geometry and the active window.
     unsafe {
         SetWindowPos(
             hwnd,
             Some(HWND_TOPMOST),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER,
+        )
+    }
+}
+
+pub fn set_suspended(hwnd: HWND, suspend: bool) -> windows::core::Result<()> {
+    SUSPENDED.store(suspend, Ordering::Release);
+    if !suspend {
+        return raise(hwnd);
+    }
+    // SAFETY: Preserve geometry and focus when yielding to Settings.
+    unsafe {
+        SetWindowPos(
+            hwnd,
+            Some(HWND_NOTOPMOST),
             0,
             0,
             0,
@@ -83,6 +110,9 @@ unsafe extern "system" fn on_window_event(
     _: u32,
     _: u32,
 ) {
+    if SUSPENDED.load(Ordering::Acquire) {
+        return;
+    }
     let island = ISLAND.get();
     if island.0.is_null() || event_window.0.is_null() || child != 0 {
         return;

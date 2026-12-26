@@ -1,8 +1,8 @@
 use crate::{
     cache::{AppState, Mode},
     collectors::{Inventory, Snapshot},
-    settings::{Language, Preferences, Settings},
-    window,
+    settings::{Accessibility, Language, Preferences, Settings},
+    tray, window,
 };
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
@@ -75,6 +75,7 @@ pub fn get_glass_diagnostics(window: WebviewWindow) -> window::GlassDiagnostics 
 }
 
 pub const EXIT_MENU_ID: &str = "encerrar-pixelpulse";
+pub const READ_MENU_ID: &str = "read-metrics";
 pub const SETTINGS_MENU_ID: &str = "system-diagnostics";
 
 #[tauri::command]
@@ -84,15 +85,43 @@ pub async fn open_context_menu(
 ) -> Result<(), String> {
     use tauri::menu::{Menu, MenuItem};
     island_only(&window)?;
-    let (diagnostics, exit) = settings.preferences().language.menu();
+    let language = settings.preferences().language;
     let menu = (|| {
-        let diagnostics =
-            MenuItem::with_id(&window, SETTINGS_MENU_ID, diagnostics, true, None::<&str>)?;
-        let exit = MenuItem::with_id(&window, EXIT_MENU_ID, exit, true, None::<&str>)?;
-        Menu::with_items(&window, &[&diagnostics, &exit])
+        let diagnostics = MenuItem::with_id(
+            &window,
+            SETTINGS_MENU_ID,
+            language.text("settingsMenu", "Settings"),
+            true,
+            None::<&str>,
+        )?;
+        let exit = MenuItem::with_id(
+            &window,
+            EXIT_MENU_ID,
+            language.text("exit", "Exit PixelPulse"),
+            true,
+            None::<&str>,
+        )?;
+        let read = MenuItem::with_id(
+            &window,
+            READ_MENU_ID,
+            language.text("readMetrics", "Read latest metrics"),
+            true,
+            None::<&str>,
+        )?;
+        Menu::with_items(&window, &[&diagnostics, &read, &exit])
     })()
     .map_err(|error: tauri::Error| error.to_string())?;
     window.popup_menu(&menu).map_err(|error| error.to_string())
+}
+
+/// Restore native focus only for an explicit menu readout, after the popup closes.
+#[tauri::command]
+pub fn focus_readout(window: WebviewWindow, settings: State<'_, Settings>) -> Result<(), String> {
+    island_only(&window)?;
+    if !settings.preferences().accessibility.announcements {
+        return Ok(());
+    }
+    window.set_focus().map_err(|error| error.to_string())
 }
 
 #[derive(serde::Serialize)]
@@ -104,6 +133,9 @@ pub struct Configuration {
     build_id: Option<&'static str>,
     release_date: Option<&'static str>,
     distribution: &'static str,
+    local_test: bool,
+    tray_available: bool,
+    taskbar_hidden: bool,
 }
 
 #[tauri::command]
@@ -130,6 +162,9 @@ pub fn get_settings(
         build_id: option_env!("PIXELPULSE_REVISION"),
         release_date: option_env!("PIXELPULSE_RELEASE_DATE"),
         distribution,
+        local_test: settings.local_test(),
+        tray_available: tray::available(&app),
+        taskbar_hidden: tray::hidden(&app),
     })
 }
 
@@ -145,8 +180,46 @@ pub async fn set_language(
         value.language = language;
         Ok(())
     })?;
+    tray::refresh_language(&app, language);
     let _ = app.emit("preferences-changed", &next);
     Ok(next)
+}
+
+#[tauri::command]
+pub async fn set_taskbar_hidden(
+    window: WebviewWindow,
+    app: AppHandle,
+    hidden: bool,
+) -> Result<Preferences, String> {
+    settings_only(&window)?;
+    tauri::async_runtime::spawn_blocking(move || tray::set_hidden(&app, hidden))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn set_accessibility(
+    window: WebviewWindow,
+    app: AppHandle,
+    settings: State<'_, Settings>,
+    accessibility: Accessibility,
+) -> Result<Preferences, String> {
+    settings_only(&window)?;
+    let next = settings.update(|value| {
+        value.accessibility = accessibility;
+        Ok(())
+    })?;
+    let _ = app.emit("preferences-changed", &next);
+    Ok(next)
+}
+
+#[tauri::command]
+pub async fn open_settings(window: WebviewWindow, app: AppHandle) -> Result<(), String> {
+    island_only(&window)?;
+    tauri::async_runtime::spawn_blocking(move || crate::window::open_settings(&app))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -212,6 +285,10 @@ pub async fn set_startup(window: WebviewWindow, enabled: bool) -> Result<bool, S
 
 async fn startup_change(window: WebviewWindow, enabled: Option<bool>) -> Result<bool, String> {
     settings_only(&window)?;
+    if let Some(result) = local_test_startup_guard(window.state::<Settings>().local_test(), enabled)
+    {
+        return result;
+    }
     tauri::async_runtime::spawn_blocking(move || crate::startup::update(enabled))
         .await
         .map_err(|error| error.to_string())?
@@ -246,4 +323,35 @@ fn settings_only(window: &WebviewWindow) -> Result<(), String> {
     (window.label() == "settings")
         .then_some(())
         .ok_or_else(|| "Settings window required".into())
+}
+
+fn local_test_startup_guard(
+    local_test: bool,
+    enabled: Option<bool>,
+) -> Option<Result<bool, String>> {
+    if !local_test {
+        return None;
+    }
+    Some(match enabled {
+        None => Ok(false),
+        Some(_) => Err("Windows startup is disabled in LocalTest".into()),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_test_never_accesses_windows_startup() {
+        assert_eq!(local_test_startup_guard(true, None), Some(Ok(false)));
+        assert!(local_test_startup_guard(true, Some(true)).unwrap().is_err());
+        assert!(
+            local_test_startup_guard(true, Some(false))
+                .unwrap()
+                .is_err()
+        );
+        assert!(local_test_startup_guard(false, None).is_none());
+        assert!(local_test_startup_guard(false, Some(true)).is_none());
+    }
 }

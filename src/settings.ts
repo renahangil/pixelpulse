@@ -2,8 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { t, useLanguage, type Language, type TextKey } from "./ui/i18n";
 import type { Configuration, Gpu, Preferences } from "./ui/configuration";
+import { applyAccessibility, metricSummary, type Accessibility, type Palette } from "./ui/accessibility";
+import type { Snapshot } from "./ui/metrics";
+import { createLanguageSelect } from "./ui/language-select";
 
-type Section = "diagnostics" | "devices" | "startup" | "language" | "version";
+type Section = "diagnostics" | "devices" | "general" | "language" | "accessibility" | "version";
 const panel = document.querySelector<HTMLElement>("#panel")!;
 const feedback = document.querySelector<HTMLElement>("#feedback")!;
 const navigation = document.querySelectorAll<HTMLButtonElement>("nav button");
@@ -61,8 +64,11 @@ function gpuRows(gpus: readonly Gpu[]): { gpu: Gpu; name: string; primary: boole
 }
 
 function render(): void {
-  if (config) useLanguage(config.preferences.language);
-  document.title = t("title");
+  if (config) {
+    useLanguage(config.preferences.language);
+    applyAccessibility(config.preferences.accessibility);
+  }
+  document.title = config?.local_test ? t("title") + " — LOCALTEST" : t("title");
   document.querySelector("nav")?.setAttribute("aria-label", t("title"));
   document.querySelector("#close")?.setAttribute("aria-label", t("close"));
   for (const button of Array.from(navigation)) {
@@ -72,7 +78,7 @@ function render(): void {
     if (key === section) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   }
-  document.querySelector("#section-title")!.textContent = t(section);
+  document.querySelector("#section-title")!.textContent = t(section) + (config?.local_test ? " · LOCALTEST" : "");
   panel.replaceChildren();
 
   if (section === "version" && config) {
@@ -80,7 +86,7 @@ function render(): void {
     const rows = [
       [t("installed"), config.version],
       [t("releaseDate"), config.release_date || t("unreleased")],
-      [t("distribution"), t(config.distribution)],
+      [t("distribution"), t(config.distribution) + (config.local_test ? " · LOCALTEST" : "")],
       [t("architecture"), config.inventory?.architecture || t("na")],
       [t("build"), config.build_id || t("na")],
     ];
@@ -98,25 +104,29 @@ function render(): void {
   }
 
   if (section === "language") {
-    const select = node("select");
-    for (const [value, name] of [["en-US", "English (US)"], ["pt-BR", "Português (Brasil)"], ["es", "Español"]]) {
-      const entry = node("option", name);
-      entry.value = value;
-      entry.selected = value === config?.preferences.language;
-      select.append(entry);
-    }
-    select.disabled = busy || !config;
-    select.setAttribute("aria-label", t("language"));
+    const select = createLanguageSelect(config?.preferences.language, t("language"), busy || !config);
     select.addEventListener("change", () => {
       const language = select.value as Language;
-      void changePreference("set_language", { language }, "select");
+      void changePreference("set_language", { language }, "#language-select");
     });
     panel.append(select);
     return;
   }
 
-  if (section === "startup") {
-    panel.append(option(t("startupToggle"), t("startupNote"), startup === true, busy || startup === null, enabled => void changeStartup(enabled)));
+  if (section === "accessibility") {
+    renderAccessibility();
+    return;
+  }
+
+  if (section === "general") {
+    panel.append(node("h2", t("startup")));
+    panel.append(option(t("startupToggle"), t(config?.local_test ? "localTestStartup" : "startupNote"), startup === true, busy || startup === null || config?.local_test === true, enabled => void changeStartup(enabled)));
+    panel.append(node("h2", t("windowTray")));
+    const row = option(t("showTaskbar"), t(config?.tray_available ? "trayNote" : "trayUnavailable"), !config?.taskbar_hidden, busy || !config?.tray_available, checked => {
+      void changePreference("set_taskbar_hidden", { hidden: !checked }, "#show-taskbar");
+    });
+    row.querySelector("input")!.id = "show-taskbar";
+    panel.append(row);
     return;
   }
 
@@ -182,20 +192,129 @@ function render(): void {
   if (selectedCount >= config.volume_limit && inventory.volumes.some(volume => !volume.system)) panel.append(note("limit"));
 }
 
+// No metric values are displayed here: these decorative swatches only preview theme tokens.
+function palettePreview(palette: Palette): HTMLElement {
+  const sample = node("span");
+  sample.className = "palette-preview";
+  sample.dataset.palette = palette;
+  sample.setAttribute("aria-hidden", "true");
+  for (const metric of ["cpu", "ram", "gpu", "ssd"]) {
+    const swatch = node("span");
+    swatch.className = "palette-swatch " + metric;
+    sample.append(swatch);
+  }
+  return sample;
+}
+
+function renderAccessibility(): void {
+  if (!config) { panel.append(note("loading")); return; }
+  const value = config.preferences.accessibility;
+  panel.append(note("accessibilityNote"));
+  const select = node("select");
+  select.id = "palette";
+  select.name = "palette";
+  select.disabled = busy;
+  select.setAttribute("aria-label", t("palette"));
+  const label = node("label", t("palette"));
+  label.htmlFor = select.id;
+  const choices: [Palette, TextKey][] = [
+    ["default", "paletteDefault"], ["high-contrast-dark", "paletteDark"],
+    ["high-contrast-light", "paletteLight"], ["color-vision", "paletteColorVision"],
+  ];
+  const rich = CSS.supports("appearance", "base-select") && CSS.supports("selector(::picker(select))");
+  if (rich) {
+    // Native selectedcontent mirrors the selected option without extra event handlers.
+    const button = node("button");
+    button.type = "button";
+    button.append(document.createElement("selectedcontent"));
+    select.append(button);
+  }
+  const fallback = node("div");
+  fallback.className = "palette-fallback";
+  fallback.setAttribute("aria-hidden", "true");
+  for (const [key, text] of choices) {
+    const entry = node("option");
+    entry.value = key;
+    entry.selected = key === value.palette;
+    if (rich) {
+      const title = node("span", t(text));
+      title.className = "palette-option-label";
+      entry.append(palettePreview(key), title);
+    } else {
+      entry.textContent = t(text);
+      const row = node("div");
+      row.className = "palette-fallback-row";
+      const title = node("span", t(text));
+      title.className = "palette-option-label";
+      row.append(palettePreview(key), title);
+      fallback.append(row);
+    }
+    select.append(entry);
+  }
+  select.addEventListener("change", () => {
+    void changePreference("set_accessibility", { accessibility: { ...value, palette: select.value } }, "#palette");
+  });
+  panel.append(label, select);
+  if (!rich) panel.append(fallback);
+  const toggles: [keyof Omit<Accessibility, "palette">, TextKey, TextKey][] = [
+    ["readable_font", "readableFont", "readableFontNote"],
+    ["larger_text", "largerText", "largerTextNote"],
+    ["reduced_motion", "reducedMotion", "reducedMotionNote"],
+    ["announcements", "announcements", "announcementsNote"],
+  ];
+  for (const [key, title, detail] of toggles) {
+    const row = option(t(title), t(detail), value[key], busy, checked => {
+      void changePreference("set_accessibility", { accessibility: { ...value, [key]: checked } }, `#${key}`);
+    });
+    row.querySelector("input")!.id = key;
+    panel.append(row);
+  }
+  const heading = node("h2", t("metricReadout"));
+  const description = note("cachedMetricsNote");
+  const read = node("button", t("readMetrics"));
+  read.type = "button";
+  read.className = "read-metrics";
+  const output = node("ul");
+  let reading = false;
+  read.addEventListener("click", async () => {
+    if (reading) return;
+    reading = true;
+    read.setAttribute("aria-disabled", "true");
+    try {
+      const snapshot = await invoke<Snapshot | null>("get_snapshot");
+      const items = metricSummary(snapshot);
+      output.replaceChildren(...items.map(item => node("li", item)));
+      const announcement = document.querySelector("#metric-announcement")!;
+      announcement.textContent = "";
+      if (value.announcements) window.setTimeout(() => {
+        if (!output.isConnected) return;
+        announcement.textContent = items.join(". ");
+      }, 50);
+    } catch (error) { console.error(error); showError("error"); }
+    finally { reading = false; read.removeAttribute("aria-disabled"); }
+  });
+  panel.append(heading, description, read, output);
+}
+
 async function changePreference(command: string, args: Record<string, unknown>, focus: string): Promise<void> {
   if (busy || !config) return;
+  const currentSection = section;
   busy = true;
   showError();
   render();
   try {
     config.preferences = await invoke<Preferences>(command, args);
+    if (command === "set_taskbar_hidden") config.taskbar_hidden = config.preferences.hide_taskbar;
   } catch (error) {
     console.error(error);
+    if (command === "set_taskbar_hidden") {
+      try { config = await invoke<Configuration>("get_settings"); } catch (refreshError) { console.error(refreshError); }
+    }
     showError("error");
   } finally {
     busy = false;
     render();
-    panel.querySelector<HTMLElement>(focus)?.focus();
+    if (section === currentSection) panel.querySelector<HTMLElement>(focus)?.focus();
   }
 }
 
@@ -209,9 +328,9 @@ async function readStartup(): Promise<void> {
   } catch (error) {
     if (revision !== startupRevision) return;
     console.error(error);
-    if (section === "startup") showError("startupError");
+    if (section === "general") showError("startupError");
   }
-  if (section === "startup") render();
+  if (section === "general") render();
 }
 
 async function changeStartup(enabled: boolean): Promise<void> {
@@ -232,12 +351,12 @@ async function changeStartup(enabled: boolean): Promise<void> {
   } finally {
     busy = false;
     if (failed) {
-      if (section === "startup") showError("startupError");
+      if (section === "general") showError("startupError");
       await readStartup();
     } else {
       render();
     }
-    if (section === "startup") panel.querySelector<HTMLInputElement>("input")?.focus();
+    if (section === "general") panel.querySelector<HTMLInputElement>("input")?.focus();
   }
 }
 
@@ -250,11 +369,21 @@ for (const button of Array.from(navigation)) button.addEventListener("click", ()
   section = button.dataset.section as Section;
   showError();
   render();
-  if (section === "startup") void readStartup();
+  if (section === "general") void readStartup();
 });
 const close = () => void invoke("close_settings").catch(console.error);
 document.querySelector("#close")?.addEventListener("click", close);
 window.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
-window.addEventListener("focus", () => { if (section === "startup") void readStartup(); });
+window.addEventListener("focus", () => { if (section === "general") void readStartup(); });
+void listen<Preferences>("preferences-changed", ({ payload }) => {
+  if (!config || busy) return;
+  config.preferences = payload;
+  config.taskbar_hidden = config.tray_available && payload.hide_taskbar;
+  if (section === "general") {
+    const focused = document.activeElement?.id;
+    render();
+    if (focused) document.getElementById(focused)?.focus();
+  }
+}).catch(console.error);
 void listen("inventory-ready", () => { void load(); }).then(() => load()).catch(console.error);
 render();

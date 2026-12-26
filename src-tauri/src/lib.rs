@@ -3,26 +3,38 @@ pub mod collectors;
 mod commands;
 mod settings;
 mod startup;
+mod tray;
 mod window;
 #[cfg(windows)]
 mod z_order;
 
 use cache::{AppState, sampler::Sampler};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let local_test = match settings::local_test_requested() {
+        Ok(mode) => mode,
+        Err(error) => {
+            eprintln!("[LocalTest] {error}");
+            return;
+        }
+    };
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             commands::set_mode,
             commands::open_context_menu,
+            commands::focus_readout,
             commands::get_snapshot,
             commands::get_glass_mode,
             commands::set_ui_visibility,
             commands::get_glass_diagnostics,
             commands::get_settings,
             commands::set_language,
+            commands::set_accessibility,
+            commands::set_taskbar_hidden,
+            commands::open_settings,
             commands::set_volume,
             commands::get_startup,
             commands::set_startup,
@@ -32,6 +44,21 @@ pub fn run() {
         .on_menu_event(|app, event| {
             if event.id().as_ref() == commands::EXIT_MENU_ID {
                 app.exit(0);
+            } else if event.id().as_ref() == commands::READ_MENU_ID {
+                // The webview waits for the popup to close before restoring focus.
+                let _ = app.emit_to("main", "read-metrics-requested", ());
+            } else if event.id().as_ref() == tray::FOCUS_ID {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+            } else if event.id().as_ref() == tray::TASKBAR_ID {
+                let app = app.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    if let Err(error) = tray::set_hidden(&app, !tray::hidden(&app)) {
+                        eprintln!("[tray] {error}");
+                    }
+                });
             } else if event.id().as_ref() == commands::SETTINGS_MENU_ID {
                 let app = app.clone();
                 tauri::async_runtime::spawn_blocking(move || {
@@ -41,10 +68,15 @@ pub fn run() {
                 });
             }
         })
-        .setup(|app| {
+        .setup(move |app| {
             app.manage(settings::Settings::new(
                 app.path().home_dir().ok().as_deref(),
+                local_test,
             ));
+            if let Some(window) = app.get_webview_window("main").filter(|_| local_test) {
+                window.set_title("PixelPulse - LOCALTEST")?;
+            }
+            tray::initialize(app.handle());
             let (state, changes) = AppState::new_with_receiver();
             app.manage(state.clone());
             app.manage(window::initialize(app.handle(), state.clone())?);

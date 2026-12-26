@@ -46,3 +46,45 @@ Build from that exact tag in a clean checkout; verify the source revision and pa
 In **Releases → Draft a new release**, select the approved tag, use the title **PixelPulse 1.2.0.0** for the planned release, and write accurate English release notes. Mark it Latest only after approval. Do not upload executables, MSIX files or firmware archives. GitHub's automatically generated source archives remain available. The Microsoft Store is the sole binary distribution channel. Verify the public listing before announcing the update.
 
 [Managing GitHub releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
+
+## 5. Isolated interactive accessibility validation (LocalTest)
+
+Use the exact reviewed Windows CI candidate, not the installed Store executable.
+Extract the Actions archive into a separate directory and exit any running
+PixelPulse normally. From PowerShell in the extracted archive:
+
+```powershell
+./scripts/Start-LocalTest.ps1 -Executable ./src-tauri/target/release/pixelpulse.exe
+```
+
+The launcher refuses to run alongside another PixelPulse process and sets a
+child-only WebView2 user data folder under `%USERPROFILE%\.pixelpulse-localtest\webview2`.
+The standalone application requires this folder for explicit LocalTest mode.
+The LocalTest MSIX identity also selects separate native preferences.
+Both modes use `%USERPROFILE%\.pixelpulse-localtest\settings.json` for preferences
+and block both reads and changes of Windows startup registration.
+The Settings heading and distribution identify LocalTest. Do not install the
+test MSIX or trust a test certificate on the production machine for this
+procedure. Exit the candidate normally before reopening the Store version.
+No additional configuration is required in a normal Store deployment.
+
+## 6. Post-release cleanup of CI test artifacts
+
+Only after the approved release, private Store package handoff, and final
+acceptance evidence have been verified, inventory repository Actions artifacts
+across all runs (including failed/cancelled runs and older names). Record
+artifact ID, run ID, commit SHA, name, expiry, digest and disposition.
+Keep test artifacts available during active validation. Do not delete runs,
+logs, CodeQL results, tags, release metadata, or any production Store package.
+Archive the required evidence privately before deletion.
+
+Use the GitHub Actions run summary's artifact delete control or the GitHub REST
+API's Delete an artifact endpoint. Review the exact artifact IDs with the
+maintainer before deletion; this operation is irreversible. Do not extend
+normal CI permission to actions:write. Use an authorized maintainer session
+for the final, explicit cleanup. Verify the artifact list afterward and
+record deleted/already expired IDs. Previously downloaded copies cannot be
+revoked. Test uploads currently expire after 14 days, but explicitly remove
+remaining obsolete test artifacts at the end of the release.
+
+[Removing workflow artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/remove-workflow-artifacts)

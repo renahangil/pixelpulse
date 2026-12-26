@@ -1,4 +1,5 @@
-:root {
+:root,
+.palette-preview {
   /* The art grid starts here. Rust owns the native window dimensions. */
   --px: 3px;
   --radius: 4px;

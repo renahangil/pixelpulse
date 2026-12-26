@@ -22,7 +22,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   background: var(--surface-opaque);
 }
 .top { display: flex; align-items: center; justify-content: space-between; padding: 0 12px 0 16px; border-bottom: 1px solid var(--edge); }
-.wordmark, nav button, h1, h2 { font-family: Silkscreen, monospace; font-weight: 400; }
+.wordmark, nav button, h1, h2 { font-family: Silkscreen, system-ui, sans-serif; font-weight: 400; }
 .wordmark { letter-spacing: 1px; font-size: 13px; }
 #close { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 4px; background: transparent; cursor: pointer; font-size: 24px; line-height: 1; }
 #close:hover { background: #50343a; }
@@ -48,3 +48,91 @@ dd { margin: 0; }
 .device strong, .device small { display: block; overflow-wrap: anywhere; }
 .device small { color: #aaaab7; }
 select { display: block; margin-top: 7px; max-width: 100%; background: #202028; border: 1px solid var(--edge); border-radius: 4px; padding: 7px 10px; }
+
+/* Decorative miniature samples share the actual theme tokens, not a copied palette table. */
+.palette-preview {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 5px;
+  background: var(--surface-opaque);
+  color: var(--text-primary);
+  border: 1px solid var(--text-secondary);
+  border-radius: 4px;
+}
+.palette-preview::before { content: "Aa"; font: 600 12px/1 system-ui, sans-serif; }
+.palette-swatch { display: block; width: 9px; height: 12px; border-radius: 1px; }
+.palette-swatch.cpu { background: var(--cpu-base); }
+.palette-swatch.ram { background: var(--ram-base); }
+.palette-swatch.gpu { background: var(--gpu-base); }
+.palette-swatch.ssd { background: var(--ssd-base); }
+.palette-option-label { min-width: 0; overflow-wrap: anywhere; }
+#palette { width: 100%; }
+.palette-fallback {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  padding-bottom: 4px;
+}
+.palette-fallback-row { display: flex; align-items: center; gap: 8px; }
+.palette-fallback-row .palette-option-label { font-size: .9em; }
+
+/* Language markers are local, decorative and never a substitute for the text label. */
+#language-select { width: 100%; }
+.language-option-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.language-flag {
+  flex: none;
+  display: inline-block;
+  width: 24px;
+  height: 16px;
+  margin-inline-start: auto;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+}
+.language-flag[data-country="de"] { background-image: url("../assets/flags/de.svg"); }
+.language-flag[data-country="us"] { background-image: url("../assets/flags/us.svg"); }
+.language-flag[data-country="es"] { background-image: url("../assets/flags/es.svg"); }
+.language-flag[data-country="br"] { background-image: url("../assets/flags/br.svg"); }
+
+/* Native select remains operable on older WebView2, and forced colors preserve system appearance. */
+@supports (appearance: base-select) and selector(::picker(select)) {
+  @media (forced-colors: none) {
+    #palette, #palette::picker(select) { appearance: base-select; }
+    #language-select, #language-select::picker(select) { appearance: base-select; }
+    :is(#palette, #language-select) { display: flex; align-items: center; gap: 8px; background: var(--a-select, #202028); }
+    :is(#palette, #language-select) > button { display: flex; align-items: center; flex: 1; min-width: 0; text-align: start; }
+    :is(#palette, #language-select) selectedcontent { min-width: 0; }
+    :is(#palette, #language-select)::picker-icon { margin-inline-start: auto; flex: none; }
+    #palette::picker(select), #language-select::picker(select) {
+      background: var(--surface-opaque);
+      color: var(--text-primary);
+      border: 1px solid var(--text-secondary);
+      border-radius: 4px;
+      max-width: 100vw;
+    }
+    :is(#palette, #language-select) option {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      min-height: 36px;
+      padding: 5px 8px;
+      white-space: normal;
+      color: var(--text-primary);
+      border: 1px solid transparent;
+    }
+    :is(#palette, #language-select) option:checked { font-weight: 600; border-color: var(--text-secondary); }
+    :is(#palette, #language-select) option:hover { background: var(--a-active, #2d3440); }
+    :is(#palette, #language-select) option:focus-visible { outline: 2px solid var(--a-focus, var(--cpu-light)); outline-offset: -2px; }
+    :is(#palette, #language-select) option::checkmark { order: 1; margin-inline-start: auto; }
+    #language-select selectedcontent { display: flex; align-items: center; gap: 10px; flex: 1; }
+    #language-select option::checkmark { margin-inline-start: 4px; }
+    /* The selected value stays compact; samples are shown in the opened list. */
+    #palette selectedcontent .palette-preview { display: none; }
+  }
+}
+@media (forced-colors: active) {
+  .palette-preview, .palette-fallback { display: none !important; }
+  .language-flag { display: none !important; }
+}
