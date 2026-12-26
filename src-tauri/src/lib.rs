@@ -1,7 +1,7 @@
 mod cache;
 pub mod collectors;
 mod commands;
-mod external_display;
+pub mod external_display;
 mod settings;
 mod startup;
 mod tray;

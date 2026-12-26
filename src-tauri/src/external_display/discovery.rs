@@ -18,6 +18,8 @@ pub struct Candidate {
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Default)]
 pub struct Snapshot {
+    // Every completed scan invalidates a previous one-shot consent.
+    pub revision: u64,
     pub ready: bool,
     pub available: bool,
     pub notifications_available: bool,
@@ -67,6 +69,7 @@ pub(super) fn summarize(interfaces: Vec<Interface>, watching: bool) -> Snapshot 
         })
         .collect();
     Snapshot {
+        revision: 0,
         ready: true,
         available: true,
         notifications_available: watching,

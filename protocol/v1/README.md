@@ -1,0 +1,29 @@
+# PixelPulse USB-serial verification protocol v1
+
+Status: host protocol prototype, not yet deployed to firmware. Scope: F3.3 verification only. The transport adapter, user-facing consent workflow, firmware implementation and physical tests remain future gates.
+
+Transport reference: 115200 baud, 8 data bits, no parity, 1 stop bit (8N1); DTR and RTS disabled; exclusive access. The board's library emits logs onto the same CH340 channel. The Windows adapter must enforce exclusive access and finite deadlines; no reset lines, firmware writes or arbitrary probing. Initial data streaming remains a separate protocol extension.
+
+Each protocol frame starts with ASCII `PP1 `, followed by a single UTF-8 JSON object and LF (CRLF accepted). Maximum 512 bytes before LF (including prefix and optional CR). Host ignores non-prefixed lines (including oversized logs), rejects malformed or oversized prefixed lines, and accepts a reply only for the current challenge. Maximum 64 KiB received across one verification attempt; global timeout 3 s, no automatic retries. Do not emit unsolicited prefixed output during verification.
+
+## Request
+
+```json
+{"type":"hello","version":1,"nonce":"00112233445566778899aabbccddeeff"}
+```
+
+The example nonce is for tests only. The future native host must supply a fresh OS-random 128-bit challenge for each attempt as 32 lower-case hexadecimal digits. It is a correlation token, not authentication.
+
+## Response
+
+```json
+{"type":"hello_ack","version":1,"nonce":"00112233445566778899aabbccddeeff","board":"esp32-4848s040c-ciy1","device_id":"test-001","firmware":"1.0.0","capabilities":{"width":480,"height":480,"touch":true,"brightness":true}}
+```
+
+All fields required; no additional/duplicate fields. The current target is the CIY1 board profile, 480 × 480. Device ID and firmware tokens must contain ASCII alphanumeric characters, dots, underscores or hyphens only (max 64 and 32 respectively). Device ID is self-reported; define a stable local firmware identity before pairing. Capability booleans are declarations, not measured functionality. A valid reply does not imply a verified physical board, authenticity, persistent pairing or permission to send metrics. Do not store credentials or user-specific data in this protocol.
+
+## State transitions
+
+Candidate (passive scan) → explicit one-shot user consent bound to exact candidate + scan revision → fresh presence check → exclusive transport → hello → correlated compatible response → close port and return compatibility metadata. On stale inventory, denial, occupied port, timeout, disconnect, malformed/incompatible frame or response limit: fail closed, release transport if opened, no automatic retry. Every completed rescan invalidates outstanding consent; native adapter must revalidate immediately prior to actual open. No serial port opened by this prototype.
+
+The fixture files are synthetic, not captured device traffic. Firmware must implement and test the protocol, including interleaved logs and no data. Future native adapter must generate nonce and prove actual timeout enforcement and DTR/RTS behavior on physical hardware before enabling output.

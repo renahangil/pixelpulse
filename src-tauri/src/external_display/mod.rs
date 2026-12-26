@@ -1,9 +1,11 @@
-//! Passive COM discovery. No port is opened until a later, explicit pairing flow.
+//! External display discovery and transport-independent verification.
 mod discovery;
+pub mod protocol;
+pub mod session;
+pub use discovery::{Candidate, Snapshot};
 #[cfg(windows)]
 mod windows;
 
-use discovery::Snapshot;
 #[cfg(windows)]
 use discovery::summarize;
 use std::{
@@ -47,19 +49,18 @@ impl Discovery {
                         break;
                     }
                     #[cfg(windows)]
-                    let next = match windows::enumerate() {
+                    let mut next = match windows::enumerate() {
                         Ok(interfaces) => summarize(interfaces, watching),
                         Err(_) => Snapshot::unavailable(watching),
                     };
                     #[cfg(not(windows))]
-                    let next = Snapshot::unavailable(false);
+                    let mut next = Snapshot::unavailable(false);
                     let changed = if let Ok(mut current) = shared.lock() {
-                        if *current == next {
-                            false
-                        } else {
-                            *current = next;
-                            true
-                        }
+                        // Re-enumeration invalidates one-shot consent even if
+                        // the OS reports exactly the same candidate metadata.
+                        next.revision = current.revision.saturating_add(1);
+                        *current = next;
+                        true
                     } else {
                         false
                     };
