@@ -87,8 +87,6 @@ select { display: block; margin-top: 7px; max-width: 100%; background: #202028; 
   width: 24px;
   height: 16px;
   margin-inline-start: auto;
-  border-radius: 2px;
-  box-shadow: 0 0 0 1px var(--edge);
   background-position: center;
   background-repeat: no-repeat;
   background-size: contain;

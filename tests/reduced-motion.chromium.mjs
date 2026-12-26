@@ -174,6 +174,9 @@ try {
   if (rich) {
     assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('#language-select option .language-flag'), e => e.dataset.country)"), ["de", "us", "es", "br"]);
     assert.equal(await evaluate("document.querySelector('#language-select selectedcontent .language-flag').dataset.country"), "us");
+    const flagBox = await evaluate("(() => { const f = document.querySelector('#language-select selectedcontent .language-flag'); const s = getComputedStyle(f); return { shadow: s.boxShadow, border: s.borderTopWidth, outline: s.outlineStyle, width: s.width, height: s.height, size: s.backgroundSize }; })()");
+    assert.deepEqual(flagBox, { shadow: "none", border: "0px", outline: "none", width: "24px", height: "16px", size: "contain" });
+    console.log("LANGUAGE_FLAG_FRAME_PASS no frame; original box and aspect fit");
     assert.equal(await evaluate("getComputedStyle(document.querySelector('#language-select')).appearance"), "base-select");
     await evaluate("document.querySelector('#language-select').value = 'pt-BR'");
     assert.equal(await evaluate("document.querySelector('#language-select selectedcontent .language-flag').dataset.country"), "br");

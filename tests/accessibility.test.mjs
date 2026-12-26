@@ -142,6 +142,12 @@ test("language picker retains native alphabetical names and decorative local fla
   assert.match(settingsSource, /changePreference\("set_language", \{ language \}, "#language-select"\)/);
   assert.match(styles, /#language-select, #language-select::picker\(select\) \{ appearance: base-select; \}/);
   assert.match(styles, /@media \(forced-colors: active\)[\s\S]*?\.language-flag \{ display: none/);
+  const flagStyle = styles.match(/\.language-flag \{([^}]+)\}/)[1];
+  assert.match(flagStyle, /width: 24px/);
+  assert.match(flagStyle, /height: 16px/);
+  assert.match(flagStyle, /margin-inline-start: auto/);
+  assert.match(flagStyle, /background-size: contain/);
+  assert.doesNotMatch(flagStyle, /(?:box-shadow|border|outline|padding)(?:-[\w-]+)?:/);
   for (const [, , country] of choices) {
     assert.ok(styles.includes('url("../assets/flags/' + country + '.svg")'));
     assert.match(read("src/assets/flags/" + country + ".svg"), /^<svg /);
