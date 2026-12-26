@@ -17,3 +17,21 @@ export function discoveryState(snapshot: DiscoverySnapshot): "displayScanning" |
   if (!snapshot.available) return "displayUnavailable";
   return snapshot.candidates.length === 0 ? "displayEmpty" : "displayCandidates";
 }
+
+export function canVerify(snapshot: DiscoverySnapshot | undefined, candidate: Candidate | undefined, consent: boolean, busy: boolean): boolean {
+  return !!snapshot?.ready && snapshot.available && !!candidate &&
+    snapshot.candidates.includes(candidate) && consent && !busy;
+}
+
+export function verificationMessage(result: unknown) {
+  switch (result) {
+    case "compatible": return "displayCompatible";
+    case "denied": return "displayDenied";
+    case "busy": return "displayBusy";
+    case "stale": return "displayStale";
+    case "disconnected": return "displayDisconnected";
+    case "timeout": return "displayTimeout";
+    case "incompatible": return "displayIncompatible";
+    default: return "displayVerifyUnavailable";
+  }
+}

@@ -30,6 +30,7 @@ pub fn run() {
             commands::get_snapshot,
             external_display::get_external_displays,
             external_display::rescan_external_displays,
+            external_display::verify_external_display,
             commands::get_monitoring_paused,
             commands::set_monitoring_paused,
             commands::get_glass_mode,

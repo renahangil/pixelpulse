@@ -184,7 +184,7 @@ test("external display discovery state never promotes a bridge candidate to a ve
   assert.equal(candidatePort({...candidate,port_name:"arbitrary-device-path"}), null);
 });
 
-test("external display Settings is passive and has a stable keyboard-accessible rescan control", () => {
+test("external display Settings discovery remains passive and has a stable keyboard-accessible rescan control", () => {
   const view = read("src/ui/external-display.ts");
   const source = read("src/settings.ts");
   assert.match(source, /external-displays-changed/);
@@ -194,8 +194,50 @@ test("external display Settings is passive and has a stable keyboard-accessible 
   assert.match(view, /setAttribute\("aria-describedby", status\.id\)/);
   assert.match(view, /invoke<DiscoverySnapshot>\("get_external_displays"\)/);
   assert.match(view, /invoke\("rescan_external_displays"\)/);
-  assert.doesNotMatch(view, /request_verification|verify_native|setInterval|innerHTML|candidate\.interface_id/);
+  assert.doesNotMatch(view, /request_verification|verify_native|setInterval|innerHTML/);
   for (const locale of Object.values(catalog)) {
     for (const key of ["externalDisplays", "displayRescan", "displayScanning", "displayUnavailable", "displayEmpty", "displayCandidates", "displayCandidate", "displayPortUnknown", "displayDiscoveryNote"]) assert.ok(locale[key]);
+  }
+});
+
+test("verification eligibility needs an explicit selection and fresh one-shot consent", async () => {
+  const { canVerify, verificationMessage } = await import("../src/ui/external-display-model.ts");
+  const candidate = { interface_id: "opaque", port_name: "COM3" };
+  const snapshot = { revision: 2, ready: true, available: true, candidates: [candidate] };
+  assert.equal(canVerify(snapshot, candidate, true, false), true);
+  assert.equal(canVerify(snapshot, undefined, true, false), false);
+  assert.equal(canVerify(snapshot, candidate, false, false), false);
+  assert.equal(canVerify(snapshot, candidate, true, true), false);
+  assert.equal(canVerify({...snapshot, candidates: []}, candidate, true, false), false);
+  assert.equal(canVerify({...snapshot, ready: false}, candidate, true, false), false);
+  assert.equal(canVerify({...snapshot, available: false}, candidate, true, false), false);
+  assert.equal(verificationMessage("compatible"), "displayCompatible");
+  assert.equal(verificationMessage("busy"), "displayBusy");
+  assert.equal(verificationMessage("stale"), "displayStale");
+  assert.equal(verificationMessage("disconnected"), "displayDisconnected");
+  assert.equal(verificationMessage("timeout"), "displayTimeout");
+  assert.equal(verificationMessage("incompatible"), "displayIncompatible");
+  assert.equal(verificationMessage("denied"), "displayDenied");
+  assert.equal(verificationMessage("unknown"), "displayVerifyUnavailable");
+});
+
+test("external verification is Settings-only, explicitly approved, and never activates a display", () => {
+  const view = read("src/ui/external-display.ts");
+  const native = read("src-tauri/src/external_display/mod.rs");
+  const lib = read("src-tauri/src/lib.rs");
+  assert.match(view, /radio\.type = "radio"/);
+  assert.match(view, /consent\.type = "checkbox"/);
+  assert.match(view, /verify\.addEventListener\("click", async/);
+  assert.match(view, /consent\.checked = false; \/\/ one attempt only/);
+  assert.match(view, /invoke<string>\("verify_external_display"/);
+  assert.match(view, /snapshot\?\.revision === revision/);
+  assert.match(native, /pub async fn verify_external_display/);
+  assert.match(native, /if !explicitly_approved/);
+  assert.match(native, /window\.label\(\) != "settings"/);
+  assert.match(native, /spawn_blocking/);
+  assert.match(lib, /external_display::verify_external_display/);
+  assert.doesNotMatch(view, /setInterval|activate_display|flash_firmware|innerHTML/);
+  for (const locale of Object.values(catalog)) {
+    for (const key of ["displaySelect","displayConsent","displayVerify","displayVerifying","displayCompatible","displayDenied","displayBusy","displayStale","displayDisconnected","displayTimeout","displayIncompatible","displayVerifyUnavailable"]) assert.ok(locale[key]);
   }
 });

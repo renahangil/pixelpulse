@@ -100,7 +100,7 @@ impl Discovery {
         }
     }
 
-    /// Internal Rust seam only; no Tauri command exposes serial verification yet.
+    /// Start one explicitly authorized, revision-bound native verification.
     #[cfg(windows)]
     pub fn request_verification(
         &self,
@@ -176,5 +176,74 @@ pub fn rescan_external_displays(
     match state.wake.try_send(()) {
         Ok(()) | Err(TrySendError::Full(())) => Ok(()),
         Err(TrySendError::Disconnected(())) => Err("Discovery unavailable".into()),
+    }
+}
+
+/// The only serial verification IPC entry point. The worker consumes one approved
+/// selection and releases its exclusive slot only after the driver operation exits.
+#[tauri::command]
+pub async fn verify_external_display(
+    app: AppHandle,
+    window: WebviewWindow,
+    revision: u64,
+    interface_id: String,
+    explicitly_approved: bool,
+) -> Result<&'static str, String> {
+    if window.label() != "settings" {
+        return Err("Settings window required".into());
+    }
+    if !explicitly_approved {
+        return Ok("denied");
+    }
+    #[cfg(windows)]
+    {
+        use session::{TransportError, VerifyError};
+        use std::time::Duration;
+        use tauri::Manager;
+        tauri::async_runtime::spawn_blocking(move || {
+            let state = app.state::<Discovery>();
+            match state.request_verification(revision, &interface_id, explicitly_approved) {
+                Ok(()) => {}
+                Err(StartError::Busy) => return "busy",
+                Err(StartError::Rejected(VerifyError::StaleCandidate)) => return "stale",
+                Err(StartError::Rejected(VerifyError::NotAuthorized)) => return "denied",
+                Err(_) => return "unavailable",
+            }
+            // Only during an accepted attempt; no idle polling, second attempt,
+            // or frontend timer. The native driver owns the actual I/O deadline.
+            loop {
+                if state.stop.load(Ordering::Acquire) {
+                    return "unavailable";
+                }
+                match state.poll_verification() {
+                    VerificationStatus::Pending => thread::sleep(Duration::from_millis(75)),
+                    VerificationStatus::Finished(Ok(_)) => return "compatible",
+                    VerificationStatus::Finished(Err(VerifyError::Transport(
+                        TransportError::Busy,
+                    ))) => return "busy",
+                    VerificationStatus::Finished(Err(VerifyError::Transport(
+                        TransportError::Disconnected,
+                    ))) => return "disconnected",
+                    VerificationStatus::Finished(Err(VerifyError::Transport(
+                        TransportError::Timeout,
+                    ))) => return "timeout",
+                    VerificationStatus::Finished(Err(VerifyError::StaleCandidate))
+                    | VerificationStatus::Stale => return "stale",
+                    VerificationStatus::Finished(Err(VerifyError::NotAuthorized))
+                    | VerificationStatus::Cancelled => return "denied",
+                    VerificationStatus::Finished(Err(
+                        VerifyError::Protocol(_) | VerifyError::ResponseLimit,
+                    )) => return "incompatible",
+                    _ => return "unavailable",
+                }
+            }
+        })
+        .await
+        .map_err(|_| "Verification unavailable".into())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, revision, interface_id);
+        Ok("unavailable")
     }
 }
