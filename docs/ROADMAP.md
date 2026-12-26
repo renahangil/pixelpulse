@@ -169,3 +169,38 @@ tests. The artifact is not a release or approval to flash. See
 approved schedule and require a verified recovery route before any
 physical write. Preserve prior local builds separately from real
 readback backups, which may contain private data.
+
+## External Displays — F3.10 physical validation and F3.11 port label
+
+Owner accepted the F3.10 physical gate on 2026-12-26. CI #51 candidate
+was installed only in the authorized app0 range on the CIY1 reference
+device; two complete, independently read, matching 16 MiB backups and
+an off-device copy were verified beforehand. Post-write verification
+matched all four checked regions. PP1 request/reply succeeded with a
+single observed 33.77 ms round trip; native verification, one-shot
+consent, port release and automatic hot-plug succeeded. Rollback has
+not been physically tested. Verification image still does not initialize
+LCD, touch or brightness, or stream metrics.
+
+Four local 60 s process-tree samples (120 total) yielded average CPU
+0.120% disconnected, 0.107% connected idle, 0.924% during five manual
+checks, and 0.107% afterwards; private committed memory averages were
+218.581, 218.829, 241.833 and 227.391 MiB respectively. These are one
+machine's short observations, not continuous streaming, private
+resident-set or main-process-only release-target measurements. Working
+set sums can double count shared pages; longer resource tests remain
+a release gate.
+
+F3.11: the Windows PnP friendly name reported CH340 (COM3), but the
+interface-property lookup left the candidate label unavailable.
+Prefer a valid interface PortName; otherwise locate the exact present
+device instance and read its existing hardware key's PortName using
+query-only access, bounded REG_SZ and strict COM label validation.
+Never use the label for identity, transport, pairing or consent;
+missing or malformed values remain unknown. No new dependencies,
+polling, serial operations, firmware or UI changes. Windows module
+harness: four tests passed, including precedence, invalid/missing and
+bounded registry value cases; fmt and clippy passed. Full CI and
+physical label/hot-plug regression remain pending for the exact
+candidate. Preserve V0.17 dates and the existing feature branch;
+no merge or release without owner approval.
