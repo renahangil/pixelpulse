@@ -1,0 +1,128 @@
+//! Passive COM discovery. No port is opened until a later, explicit pairing flow.
+mod discovery;
+#[cfg(windows)]
+mod windows;
+
+use discovery::Snapshot;
+#[cfg(windows)]
+use discovery::summarize;
+use std::{
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, SyncSender, TrySendError},
+    },
+    thread::{self, JoinHandle},
+};
+use tauri::{AppHandle, Emitter, State, WebviewWindow};
+
+pub struct Discovery {
+    snapshot: Arc<Mutex<Snapshot>>,
+    wake: SyncSender<()>,
+    stop: Arc<AtomicBool>,
+    worker: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl Discovery {
+    pub fn start(app: AppHandle) -> Self {
+        let snapshot = Arc::new(Mutex::new(Snapshot::default()));
+        let stop = Arc::new(AtomicBool::new(false));
+        let (wake, receiver) = mpsc::sync_channel(1);
+        let shared = snapshot.clone();
+        let stopping = stop.clone();
+        #[cfg(windows)]
+        let callback_wake = wake.clone();
+        let worker = thread::Builder::new()
+            .name("pixelpulse-display-discovery".into())
+            .spawn(move || {
+                // Subscribe before enumeration so arrivals during the scan are not missed.
+                #[cfg(windows)]
+                let registration = windows::Registration::new(callback_wake).ok();
+                #[cfg(windows)]
+                let watching = registration.is_some();
+                #[cfg(not(windows))]
+                let watching = false;
+                loop {
+                    if stopping.load(Ordering::Acquire) {
+                        break;
+                    }
+                    #[cfg(windows)]
+                    let next = match windows::enumerate() {
+                        Ok(interfaces) => summarize(interfaces, watching),
+                        Err(_) => Snapshot::unavailable(watching),
+                    };
+                    #[cfg(not(windows))]
+                    let next = Snapshot::unavailable(false);
+                    let changed = if let Ok(mut current) = shared.lock() {
+                        if *current == next {
+                            false
+                        } else {
+                            *current = next;
+                            true
+                        }
+                    } else {
+                        false
+                    };
+                    if changed {
+                        let _ = app.emit_to("settings", "external-displays-changed", ());
+                    }
+                    // Sleep until hot-plug, manual rescan or shutdown. No timer or I/O.
+                    if receiver.recv().is_err() {
+                        break;
+                    }
+                }
+                // Registration drops here on this worker, outside the Windows callback.
+            })
+            .ok();
+        if worker.is_none()
+            && let Ok(mut current) = snapshot.lock()
+        {
+            *current = Snapshot::unavailable(false);
+        }
+        Self {
+            snapshot,
+            wake,
+            stop,
+            worker: Mutex::new(worker),
+        }
+    }
+
+    pub fn stop(&self) {
+        self.stop.store(true, Ordering::Release);
+        let _ = self.wake.try_send(());
+        if let Ok(mut worker) = self.worker.lock()
+            && let Some(join) = worker.take()
+        {
+            let _ = join.join();
+        }
+    }
+}
+
+#[tauri::command]
+pub fn get_external_displays(
+    state: State<'_, Discovery>,
+    window: WebviewWindow,
+) -> Result<Snapshot, String> {
+    if window.label() != "settings" {
+        return Err("Settings window required".into());
+    }
+    state
+        .snapshot
+        .lock()
+        .map(|s| s.clone())
+        .map_err(|_| "Discovery unavailable".into())
+}
+
+#[tauri::command]
+pub fn rescan_external_displays(
+    state: State<'_, Discovery>,
+    window: WebviewWindow,
+) -> Result<(), String> {
+    if window.label() != "settings" {
+        return Err("Settings window required".into());
+    }
+    match state.wake.try_send(()) {
+        Ok(()) | Err(TrySendError::Full(())) => Ok(()),
+        Err(TrySendError::Disconnected(())) => Err("Discovery unavailable".into()),
+    }
+}

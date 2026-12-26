@@ -1,6 +1,7 @@
 mod cache;
 pub mod collectors;
 mod commands;
+mod external_display;
 mod settings;
 mod startup;
 mod tray;
@@ -27,6 +28,8 @@ pub fn run() {
             commands::open_context_menu,
             commands::focus_readout,
             commands::get_snapshot,
+            external_display::get_external_displays,
+            external_display::rescan_external_displays,
             commands::get_monitoring_paused,
             commands::set_monitoring_paused,
             commands::get_glass_mode,
@@ -88,6 +91,7 @@ pub fn run() {
             tray::initialize(app.handle());
             let (state, changes) = AppState::new_with_receiver();
             app.manage(state.clone());
+            app.manage(external_display::Discovery::start(app.handle().clone()));
             app.manage(window::initialize(app.handle(), state.clone())?);
             app.manage(Sampler::start(app.handle().clone(), state, changes)?);
             Ok(())
@@ -99,6 +103,7 @@ pub fn run() {
                 // Wake the sampler and join its thread before tearing down the app.
                 #[cfg(windows)]
                 z_order::unwatch();
+                app.state::<external_display::Discovery>().stop();
                 app.state::<Sampler>().shutdown();
             }
         });

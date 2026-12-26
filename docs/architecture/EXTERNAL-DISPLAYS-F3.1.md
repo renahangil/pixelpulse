@@ -1,6 +1,6 @@
 # F3.1 — External display discovery and integration decision
 
-Status: proposal for owner review; no hardware I/O or firmware flashing authorized by this decision. Jira PP-170; baseline main CI #36 green.
+Status: owner-approved on 2026-12-26 (CI #38: 6/6); no serial I/O or firmware flashing authorized by this decision. Jira PP-170; baseline main CI #36 green.
 
 ## Supported device boundary
 
