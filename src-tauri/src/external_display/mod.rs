@@ -6,9 +6,13 @@ pub use discovery::{Candidate, Snapshot};
 #[cfg(windows)]
 mod native_serial;
 #[cfg(windows)]
+mod verification_worker;
+#[cfg(windows)]
 mod windows;
 #[cfg(windows)]
 pub use native_serial::verify_native;
+#[cfg(windows)]
+pub use verification_worker::{StartError, VerificationStatus};
 
 #[cfg(windows)]
 use discovery::summarize;
@@ -27,6 +31,8 @@ pub struct Discovery {
     wake: SyncSender<()>,
     stop: Arc<AtomicBool>,
     worker: Mutex<Option<JoinHandle<()>>>,
+    #[cfg(windows)]
+    verification: Mutex<verification_worker::VerificationWorker>,
 }
 
 impl Discovery {
@@ -89,10 +95,51 @@ impl Discovery {
             wake,
             stop,
             worker: Mutex::new(worker),
+            #[cfg(windows)]
+            verification: Mutex::new(verification_worker::VerificationWorker::default()),
+        }
+    }
+
+    /// Internal Rust seam only; no Tauri command exposes serial verification yet.
+    #[cfg(windows)]
+    pub fn request_verification(
+        &self,
+        revision: u64,
+        interface_id: &str,
+        explicitly_approved: bool,
+    ) -> Result<(), StartError> {
+        self.verification
+            .lock()
+            .map_err(|_| StartError::Unavailable)?
+            .start(
+                self.snapshot.clone(),
+                revision,
+                interface_id,
+                explicitly_approved,
+            )
+    }
+
+    #[cfg(windows)]
+    pub fn poll_verification(&self) -> VerificationStatus {
+        let Ok(mut worker) = self.verification.lock() else {
+            return VerificationStatus::Failed;
+        };
+        let current = self.snapshot.lock().ok();
+        worker.poll(current.as_deref())
+    }
+
+    #[cfg(windows)]
+    pub fn cancel_verification(&self) {
+        if let Ok(mut worker) = self.verification.lock() {
+            worker.cancel();
         }
     }
 
     pub fn stop(&self) {
+        #[cfg(windows)]
+        if let Ok(mut worker) = self.verification.lock() {
+            worker.shutdown();
+        }
         self.stop.store(true, Ordering::Release);
         let _ = self.wake.try_send(());
         if let Ok(mut worker) = self.worker.lock()
