@@ -130,3 +130,16 @@ See the [WCAG 2.2 AA / WCAG2ICT engineering matrix](accessibility/WCAG-2.2-AA-MA
 ## Dependency maintenance — next patch / next release (F3.7.1)
 
 See the [dependency migration matrix and target evidence](architecture/DEPENDENCY-REMEDIATION-F3.7.1.md). The four approved yanked packages are updated in the candidate, subject to the full locked CI. The six remaining warnings have no active Windows dependency path under the current features; five have active Linux paths, while chrono is optional and absent from both examined targets. Track upstream serde_with, Tauri opener (ZBus 6 migration), and GTK/WebKitGTK (GLib >=0.20 or supported fix and proc-macro-error replacement). Do not force incompatible upgrades. Treat these Linux issues as an explicit Ubuntu release gate and consider a maintenance patch once supported versions and regression evidence are available. No schedule shift or Linux release commitment.
+
+## External Displays — F3.8 reference responder
+
+Add a separate, dependency-free CIY1 firmware verification core and bounded
+UART loop adapter, preserving the one-shot consent and fail-closed Windows
+host flow. Native tests cover canonical protocol interoperability, malformed
+frames, size bounds, recovery, declared capabilities and UART backpressure.
+No serial port is opened by these tests, no device is flashed, no settings or
+Windows runtime are changed, and nothing from this prototype enters the MSIX.
+Physical board integration, actual capabilities, stable identity provisioning,
+USB reconnect, resource/latency measurement and display output remain gates.
+The V0.17 planned dates are unchanged; F3.8 is an incremental engineering
+checkpoint, not release approval. See [firmware README](../firmware/esp32/README.md).
