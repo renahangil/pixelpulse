@@ -51,10 +51,10 @@ pub fn run() {
                 let _ = app.emit_to("main", "read-metrics-requested", ());
             } else if event.id().as_ref() == commands::PAUSE_MENU_ID {
                 let state = app.state::<AppState>();
-                if let Ok(paused) = state.monitoring_paused() {
-                    if let Err(error) = commands::change_monitoring_pause(app, &state, !paused) {
-                        eprintln!("[monitoring] {error}");
-                    }
+                if let Ok(paused) = state.monitoring_paused()
+                    && let Err(error) = commands::change_monitoring_pause(app, &state, !paused)
+                {
+                    eprintln!("[monitoring] {error}");
                 }
             } else if event.id().as_ref() == tray::FOCUS_ID {
                 if let Some(window) = app.get_webview_window("main") {
