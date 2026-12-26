@@ -89,7 +89,16 @@
     "resumeMonitoring": "Resume monitoring",
     "monitoringPaused": "Monitoring paused",
     "monitoringPausedNote": "Displayed metrics are frozen; background sampling may continue.",
-    "monitoringLiveNote": "Metrics update automatically."
+    "monitoringLiveNote": "Metrics update automatically.",
+    "externalDisplays": "External Displays",
+    "displayRescan": "Rescan",
+    "displayScanning": "Looking for serial display candidates…",
+    "displayUnavailable": "Discovery unavailable. Try rescanning.",
+    "displayEmpty": "No supported USB serial display candidates detected.",
+    "displayCandidate": "USB serial candidate — not verified",
+    "displayPortUnknown": "Port not reported",
+    "displayDiscoveryNote": "Detection is passive. A candidate is not a verified display. No connection is started from this screen.",
+    "displayCandidates": "Candidates detected — verification required."
   },
   "pt-BR": {
     "version": "Versão",
@@ -181,7 +190,16 @@
     "resumeMonitoring": "Retomar monitoramento",
     "monitoringPaused": "Monitoramento pausado",
     "monitoringPausedNote": "As métricas exibidas estão congeladas; a coleta em segundo plano pode continuar.",
-    "monitoringLiveNote": "As métricas são atualizadas automaticamente."
+    "monitoringLiveNote": "As métricas são atualizadas automaticamente.",
+    "externalDisplays": "Telas externas",
+    "displayRescan": "Buscar novamente",
+    "displayScanning": "Buscando candidatos a telas seriais…",
+    "displayUnavailable": "Detecção indisponível. Tente buscar novamente.",
+    "displayEmpty": "Nenhum candidato a tela serial USB compatível detectado.",
+    "displayCandidate": "Candidato serial USB — não verificado",
+    "displayPortUnknown": "Porta não informada",
+    "displayDiscoveryNote": "A detecção é passiva. Um candidato não é uma tela verificada. Nenhuma conexão é iniciada nesta tela.",
+    "displayCandidates": "Candidatos detectados — verificação necessária."
   },
   "es": {
     "version": "Versión",
@@ -273,7 +291,16 @@
     "resumeMonitoring": "Reanudar monitorización",
     "monitoringPaused": "Monitorización en pausa",
     "monitoringPausedNote": "Las métricas visibles están congeladas; la recopilación en segundo plano puede continuar.",
-    "monitoringLiveNote": "Las métricas se actualizan automáticamente."
+    "monitoringLiveNote": "Las métricas se actualizan automáticamente.",
+    "externalDisplays": "Pantallas externas",
+    "displayRescan": "Buscar de nuevo",
+    "displayScanning": "Buscando candidatos a pantallas serie…",
+    "displayUnavailable": "Detección no disponible. Intenta buscar de nuevo.",
+    "displayEmpty": "No se detectaron candidatos a pantallas serie USB compatibles.",
+    "displayCandidate": "Candidato USB serie — sin verificar",
+    "displayPortUnknown": "Puerto no informado",
+    "displayDiscoveryNote": "La detección es pasiva. Un candidato no es una pantalla verificada. No se inicia ninguna conexión desde esta pantalla.",
+    "displayCandidates": "Candidatos detectados — se requiere verificación."
   },
   "de-DE": {
     "version": "Version",
@@ -365,6 +392,15 @@
     "resumeMonitoring": "Überwachung fortsetzen",
     "monitoringPaused": "Überwachung pausiert",
     "monitoringPausedNote": "Die angezeigten Messwerte sind eingefroren; die Erfassung im Hintergrund kann weiterlaufen.",
-    "monitoringLiveNote": "Die Messwerte werden automatisch aktualisiert."
+    "monitoringLiveNote": "Die Messwerte werden automatisch aktualisiert.",
+    "externalDisplays": "Externe Displays",
+    "displayRescan": "Erneut suchen",
+    "displayScanning": "Serielle Display-Kandidaten werden gesucht…",
+    "displayUnavailable": "Erkennung nicht verfügbar. Bitte erneut suchen.",
+    "displayEmpty": "Keine passenden USB-Seriell-Display-Kandidaten erkannt.",
+    "displayCandidate": "USB-Seriell-Kandidat — nicht verifiziert",
+    "displayPortUnknown": "Port nicht gemeldet",
+    "displayDiscoveryNote": "Die Erkennung ist passiv. Ein Kandidat ist kein verifiziertes Display. Auf dieser Seite wird keine Verbindung gestartet.",
+    "displayCandidates": "Kandidaten erkannt — Überprüfung erforderlich."
   }
 }

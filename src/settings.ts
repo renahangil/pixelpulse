@@ -5,8 +5,9 @@ import type { Configuration, Gpu, Preferences } from "./ui/configuration";
 import { applyAccessibility, metricSummary, type Accessibility, type Palette } from "./ui/accessibility";
 import type { Snapshot } from "./ui/metrics";
 import { createLanguageSelect } from "./ui/language-select";
+import { mountExternalDisplays, type ExternalDisplaysView } from "./ui/external-display";
 
-type Section = "diagnostics" | "devices" | "general" | "language" | "accessibility" | "version";
+type Section = "diagnostics" | "devices" | "general" | "language" | "accessibility" | "externalDisplays" | "version";
 const panel = document.querySelector<HTMLElement>("#panel")!;
 const feedback = document.querySelector<HTMLElement>("#feedback")!;
 const navigation = document.querySelectorAll<HTMLButtonElement>("nav button");
@@ -17,6 +18,7 @@ let startupRevision = 0;
 let busy = false;
 let monitoringPaused: boolean | null = null;
 let changingPause = false;
+let externalView: ExternalDisplaysView | undefined;
 
 function node<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string): HTMLElementTagNameMap[K] {
   const result = document.createElement(tag);
@@ -81,7 +83,14 @@ function render(): void {
     else button.removeAttribute("aria-current");
   }
   document.querySelector("#section-title")!.textContent = t(section) + (config?.local_test ? " · LOCALTEST" : "");
+  externalView?.dispose();
+  externalView = undefined;
   panel.replaceChildren();
+
+  if (section === "externalDisplays") {
+    externalView = mountExternalDisplays(panel);
+    return;
+  }
 
   if (section === "version" && config) {
     const list = node("dl");
@@ -421,5 +430,7 @@ void listen<boolean>("monitoring-pause-changed", ({ payload }) => {
   monitoringPaused = await invoke<boolean>("get_monitoring_paused");
   updatePauseControl();
 }).catch(console.error);
+void listen("external-displays-changed", () => { void externalView?.refresh(); })
+  .then(() => externalView?.refresh()).catch(console.error);
 void listen("inventory-ready", () => { void load(); }).then(() => load()).catch(console.error);
 render();

@@ -18,7 +18,7 @@ test("all locales contain exactly the same nonempty keys", () => {
 
 test("Accessibility follows Language, before Version; live regions exist in both surfaces", () => {
   const sections = [...settings.matchAll(/data-section="([^"]+)"/g)].map(m => m[1]);
-  assert.deepEqual(sections.slice(-3), ["language", "accessibility", "version"]);
+  assert.deepEqual(sections.slice(-4), ["language", "accessibility", "externalDisplays", "version"]);
   const island = read("src/index.html");
   assert.match(island, /id="summary" aria-hidden="true"/);
   assert.match(island, /class="metrics" aria-hidden="true"/);
@@ -168,4 +168,34 @@ test("pause is exposed by an accessible native button and menu, with a non-color
 
 test("larger text and readable font deliberately use the system typeface", () => {
   assert.match(css, /data-readable-font[\s\S]{0,240}data-larger-text[^{}]+\{ font-family: system-ui, sans-serif; \}/);
+});
+
+test("external display discovery state never promotes a bridge candidate to a verified display", async () => {
+  const { discoveryState, candidatePort } = await import("../src/ui/external-display-model.ts");
+  const candidate = { interface_id: "private-device-id", port_name: "com3" };
+  const baseline = { revision: 1, ready: true, available: true, candidates: [] };
+  assert.equal(discoveryState({...baseline, ready:false}), "displayScanning");
+  assert.equal(discoveryState({...baseline, available:false, candidates:[candidate]}), "displayUnavailable");
+  assert.equal(discoveryState(baseline), "displayEmpty");
+  assert.equal(discoveryState({...baseline,candidates:[candidate]}), "displayCandidates");
+  assert.equal(candidatePort(candidate), "COM3");
+  assert.equal(candidatePort({...candidate,port_name:null}), null);
+  assert.equal(candidatePort({...candidate,port_name:"COM0"}), null);
+  assert.equal(candidatePort({...candidate,port_name:"arbitrary-device-path"}), null);
+});
+
+test("external display Settings is passive and has a stable keyboard-accessible rescan control", () => {
+  const view = read("src/ui/external-display.ts");
+  const source = read("src/settings.ts");
+  assert.match(source, /external-displays-changed/);
+  assert.match(source, /externalView\?\.dispose\(\)/);
+  assert.match(view, /rescan\.type = "button"/);
+  assert.match(view, /setAttribute\("role", "status"\)/);
+  assert.match(view, /setAttribute\("aria-describedby", status\.id\)/);
+  assert.match(view, /invoke<DiscoverySnapshot>\("get_external_displays"\)/);
+  assert.match(view, /invoke\("rescan_external_displays"\)/);
+  assert.doesNotMatch(view, /request_verification|verify_native|setInterval|innerHTML|candidate\.interface_id/);
+  for (const locale of Object.values(catalog)) {
+    for (const key of ["externalDisplays", "displayRescan", "displayScanning", "displayUnavailable", "displayEmpty", "displayCandidates", "displayCandidate", "displayPortUnknown", "displayDiscoveryNote"]) assert.ok(locale[key]);
+  }
 });

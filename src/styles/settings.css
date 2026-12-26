@@ -136,3 +136,10 @@ select { display: block; margin-top: 7px; max-width: 100%; background: #202028; 
   .palette-preview, .palette-fallback { display: none !important; }
   .language-flag { display: none !important; }
 }
+
+/* Long translated navigation labels remain reachable at larger text/scale. */
+nav { min-height: 0; overflow-y: auto; }
+nav button { flex-shrink: 0; overflow-wrap: anywhere; }
+.external-display-list { padding-inline-start: 22px; }
+.external-display-list li { padding: 6px 0; overflow-wrap: anywhere; }
+.external-display-list li span { display: block; color: var(--text-secondary); }
