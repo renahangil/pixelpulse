@@ -204,3 +204,25 @@ bounded registry value cases; fmt and clippy passed. Full CI and
 physical label/hot-plug regression remain pending for the exact
 candidate. Preserve V0.17 dates and the existing feature branch;
 no merge or release without owner approval.
+
+## External Displays — F3.11.A consent guidance
+
+Owner approved F3.11 after CI #53 and the physical COM3 label, verification,
+hot-plug and port-release retest (ten reported acceptance criteria).
+The focusable verification button remains semantically unavailable until a
+current candidate and fresh explicit one-shot consent are present. Visible
+localized guidance explains selection, authorization, readiness and busy
+states without replacing the verification result. No serial, firmware or
+dependency change. CI and physical UI retest remain the acceptance gates.
+
+Next proposed checkpoint (F3.12, subject to owner approval): durable
+per-device pairing within PP-171 (original planned 2027-01-11 through
+2027-01-15). V0.17 already specifies Always use / Use once / Not now.
+Store only minimal local identity and approved policy, never COM number as
+identity, raw serial secrets or a reusable one-shot verification token.
+Revalidate identity/protocol and fail closed on mismatch; support forgetting
+a device and handling offline/reconnected devices. The self-reported
+firmware identifier is not cryptographic authentication. Persisted approval
+does not authorize firmware writes or metric sharing. Validate restart,
+changed COM, rejected/unrecognized device and revoked approval before
+streaming or activation. Original dates remain unchanged.
