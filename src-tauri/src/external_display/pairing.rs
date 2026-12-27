@@ -342,16 +342,12 @@ mod tests {
         let mut state = Pairing::new(None);
         assert!(state.telemetry_record().is_none());
         assert!(state.offer(&s, 1, "locator", display("id-1")));
-        state
-            .decide(&s, 1, Decision::UseOnce, |_| Ok(()))
-            .unwrap();
+        state.decide(&s, 1, Decision::UseOnce, |_| Ok(())).unwrap();
         assert!(state.telemetry_record().is_none());
         let mut receiver = display("id-1");
         receiver.firmware = "0.2.0-telemetry".into();
         assert!(state.offer(&s, 1, "locator", receiver.clone()));
-        state
-            .decide(&s, 2, Decision::UseOnce, |_| Ok(()))
-            .unwrap();
+        state.decide(&s, 2, Decision::UseOnce, |_| Ok(())).unwrap();
         let (_, epoch) = state.telemetry_record().unwrap();
         let next = snapshot(2, "locator", "COM3");
         let (recheck, _) = state.on_scan(&next).unwrap();
