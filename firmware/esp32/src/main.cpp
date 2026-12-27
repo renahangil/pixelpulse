@@ -4,6 +4,9 @@
 #include "pp_serial_adapter.hpp"
 #ifdef PIXELPULSE_CIY1_TELEMETRY
 #include "pp_telemetry_adapter.hpp"
+#ifdef PIXELPULSE_CIY1_MAIN
+#include "pp_main_display.hpp"
+#endif
 #endif
 
 #if !defined(PIXELPULSE_CIY1_VERIFICATION) || !defined(CONFIG_IDF_TARGET_ESP32S3) || ARDUINO_USB_CDC_ON_BOOT
@@ -11,7 +14,10 @@
 #endif
 
 namespace {
-#ifdef PIXELPULSE_CIY1_TELEMETRY
+#ifdef PIXELPULSE_CIY1_MAIN
+constexpr char version[] = "0.3.0-main";
+pixelpulse::MainDisplay main_display;
+#elif defined(PIXELPULSE_CIY1_TELEMETRY)
 constexpr char version[] = "0.2.0-telemetry";
 #else
 constexpr char version[] = "0.1.0-verify";
@@ -45,20 +51,29 @@ bool make_device_id() {
 } // namespace
 
 void setup() {
-  // No LCD, backlight, touch, LED, relay, Wi-Fi, BLE, filesystem or NVS writes.
+  // Only the MAIN target initializes LCD/backlight. No touch, LED, relay,
+  // Wi-Fi, BLE, filesystem or NVS writes.
   // UART0 is the existing CH340 path of the validated board profile.
   if (!make_device_id()) return;
   if (Serial.setRxBufferSize(rx_buffer) < rx_buffer ||
       Serial.setTxBufferSize(tx_buffer) < tx_buffer) return;
   Serial.begin(baud, SERIAL_8N1);
   ready = true;
+#ifdef PIXELPULSE_CIY1_MAIN
+  main_display.begin(static_cast<std::uint32_t>(millis()));
+#endif
 }
 
 void loop() {
   if (ready) {
 #ifdef PIXELPULSE_CIY1_TELEMETRY
     static pixelpulse::TelemetrySerialAdapter adapter(device_id, version);
-    adapter.poll(Serial, static_cast<std::uint32_t>(millis()));
+    const auto now = static_cast<std::uint32_t>(millis());
+    adapter.poll(Serial, now);
+#ifdef PIXELPULSE_CIY1_MAIN
+    const auto view = adapter.presentation(now);
+    main_display.poll(now, pixelpulse::make_main_model(adapter.status(now), view));
+#endif
 #else
     static pixelpulse::SerialAdapter adapter(device_id, version);
     adapter.poll(Serial);

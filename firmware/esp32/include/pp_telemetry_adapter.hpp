@@ -41,6 +41,7 @@ class TelemetrySerialAdapter {
     }
   }
   TelemetryView presentation(std::uint32_t now) { return receiver_.presentation(now); }
+  PresentationStatus status(std::uint32_t now) { return receiver_.status(now); }
 
  private:
   TelemetryResponder receiver_;

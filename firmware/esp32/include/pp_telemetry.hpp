@@ -7,6 +7,8 @@ namespace pixelpulse {
 constexpr std::uint32_t telemetry_ttl_ms = 10000;
 constexpr std::uint32_t negotiation_ms = 3000;
 enum class TelemetryState : std::uint8_t { unavailable, live, paused };
+// Local presentation reason only; never changes PP1 wire data.
+enum class PresentationStatus : std::uint8_t { idle, waiting, unavailable, live, paused, stale };
 struct Metric {
   bool available = false;
   std::uint16_t value = 0; // tenths of a percentage point
@@ -28,13 +30,16 @@ class TelemetryResponder {
   void tick(std::uint32_t now) {
     if ((phase_ == Phase::challenged && elapsed(now, changed_) >= negotiation_ms) ||
         (phase_ == Phase::ready && elapsed(now, changed_) >= telemetry_ttl_ms)) {
+      const bool expired = phase_ == Phase::ready;
       clear();
+      stale_ = expired;
     }
     // Invalidate live presentation permanently once the actual measurement
     // reaches its TTL; a fresh accepted sample may restore it.
     if (view_.state == TelemetryState::live &&
         elapsed(now, changed_) >= telemetry_ttl_ms - view_.age_ms) {
       view_ = {};
+      stale_ = true;
     }
   }
 
@@ -50,6 +55,16 @@ class TelemetryResponder {
       result.age_ms = delta > max - result.age_ms ? max : result.age_ms + delta;
     }
     return result;
+  }
+
+  PresentationStatus status(std::uint32_t now) {
+    tick(now);
+    if (stale_) return PresentationStatus::stale;
+    if (phase_ == Phase::idle) return PresentationStatus::idle;
+    if (phase_ == Phase::challenged || last_seq_ == 0) return PresentationStatus::waiting;
+    if (view_.state == TelemetryState::live) return PresentationStatus::live;
+    if (view_.state == TelemetryState::paused) return PresentationStatus::paused;
+    return PresentationStatus::unavailable;
   }
 
   bool feed(std::uint8_t byte, std::uint32_t now, Reply& reply) {
@@ -113,6 +128,7 @@ class TelemetryResponder {
     last_seq_ = seq;
     changed_ = now;
     view_ = next;
+    stale_ = false;
     return false; // no sample acknowledgement, no unsolicited output
   }
 
@@ -152,6 +168,7 @@ class TelemetryResponder {
   bool prefixed() const { return size_ >= 4 && std::memcmp(line_, "PP1 ", 4) == 0; }
   void clear() {
     phase_ = Phase::idle;
+    stale_ = false;
     session_[0] = '\0';
     last_seq_ = 0;
     changed_ = 0;
@@ -189,7 +206,7 @@ class TelemetryResponder {
   char line_[max_frame]{};
   char session_[33]{};
   std::size_t size_ = 0;
-  bool discard_ = false;
+  bool discard_ = false, stale_ = false;
   Phase phase_ = Phase::idle;
   std::uint32_t changed_ = 0, last_seq_ = 0;
   TelemetryView view_{};

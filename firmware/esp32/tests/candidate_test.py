@@ -43,6 +43,13 @@ class CandidateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             candidate.check_metadata(meta)
 
+    def test_main(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            candidate.stage(self.build, self.out, "b" * 40, "a" * 40, "123", "1", "ciy1-main")
+        meta = self.verify()
+        self.assertEqual(meta["target"], "ciy1-main")
+        self.assertEqual(meta["purpose"], "lcd-main-build-only; no upload")
+
     def test_corrupt(self):
         self.stage()
         (self.out / "firmware.bin").write_bytes(b"changed")

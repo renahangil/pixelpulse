@@ -156,13 +156,14 @@ impl Pairing {
         };
     }
 
-    // Only the physically validated receiver version supports this extension.
+    // Exact supported firmware versions; MAIN is a build-only candidate until physical acceptance.
     // Pairing never grants permission to transmit metrics by itself.
     pub(super) fn telemetry_record(&self) -> Option<(&RememberedDisplay, u64)> {
         self.record
             .as_ref()
             .filter(|record| {
-                self.status == Status::Available && record.firmware == "0.2.0-telemetry"
+                self.status == Status::Available
+                    && matches!(record.firmware.as_str(), "0.2.0-telemetry" | "0.3.0-main")
             })
             .map(|record| (record, self.epoch))
     }
@@ -355,6 +356,27 @@ mod tests {
         state.finish_revalidation(recheck, Some(&receiver));
         assert_eq!(state.telemetry_record().unwrap().1, epoch);
         state.forget(|_| Ok(())).unwrap();
+        assert!(state.telemetry_record().is_none());
+    }
+
+    #[test]
+    fn main_candidate_requires_fresh_pairing_and_exact_version() {
+        let s = snapshot(1, "locator", "COM3");
+        let mut state = Pairing::new(None);
+        let mut receiver = display("id-1");
+        receiver.firmware = "0.2.0-telemetry".into();
+        assert!(state.offer(&s, 1, "locator", receiver.clone()));
+        state.decide(&s, 1, Decision::UseOnce, |_| Ok(())).unwrap();
+        let (epoch, _) = state.on_scan(&s).unwrap();
+        receiver.firmware = "0.3.0-main".into();
+        state.finish_revalidation(epoch, Some(&receiver));
+        assert!(state.telemetry_record().is_none());
+        assert!(state.offer(&s, 1, "locator", receiver.clone()));
+        state.decide(&s, 2, Decision::UseOnce, |_| Ok(())).unwrap();
+        assert!(state.telemetry_record().is_some());
+        receiver.firmware = "0.3.0-other".into();
+        assert!(state.offer(&s, 1, "locator", receiver));
+        state.decide(&s, 3, Decision::UseOnce, |_| Ok(())).unwrap();
         assert!(state.telemetry_record().is_none());
     }
 

@@ -84,3 +84,37 @@ until the existing partition layout, exact device and recovery are verified.
 ## F3.13.3 — telemetry receiver (build-only)
 
 The separate `ciy1-telemetry` environment builds firmware `0.2.0-telemetry`; `ciy1-verification` remains available. Receiver and bounded serial adapter are independent of LCD/touch/backlight and accept the PP1 contract, with nonce negotiation, strictly increasing sequences, expiry, stop and fail-closed handling. No display rendering, metrics collection or firmware upload is introduced. CI builds both targets, reports static RAM and flash, and archives SHA-256-verified candidates. A physical test requires separate authorization, exact application range and rollback verification from the existing full backup. Pairing with a different firmware version requires fresh verification. No live UART or dynamic memory measurement is claimed.
+
+
+## F3.13.5 — MAIN (build-only)
+
+The separate `ciy1-main` target reports `0.3.0-main`. Use
+`pio run -e ciy1-main` for compilation only. Platform 6.9.0,
+esp32_smartdisplay 2.1.1 and LVGL 9.5.0 are pinned, matching the versions
+previously used with the reference display (not this application).
+The local board profile preserves the verified UART0 / N16R8 partition
+settings. LCD flags were reconciled against the documented CIY1 board
+and upstream board definition
+[esp32-4848S040CIY1.json](https://github.com/rzeldent/platformio-espressif32-sunton/blob/main/esp32-4848S040CIY1.json)
+(Git blob e0f8eb742d42db703f676d1286cc37c1758c7559). No touch, LED,
+relay or network flags are included. GPIO16 is reserved for RGB HSYNC.
+Backlight is initialized locally by the display driver; no remote control
+capability advertised. No new dependency in the Windows host.
+
+Two full RGB565 buffers require at least 921,600 bytes of PSRAM
+(480*480*2*2), excluding LVGL objects, alignment/driver and other
+runtime allocations. Initialization checks minimum free PSRAM and
+largest block before starting the display. This is not a measurement of
+the final heap or proof of allocation success. Driver performs panel
+initialization synchronously during setup; runtime polls UART before UI,
+limits UI refresh to 20 Hz, uses only the latest receiver snapshot and
+updates widgets only on model changes. Actual UI latency, driver
+initialization, PSRAM, heap, LCD colors and touch remain physical gates.
+Renderer does not collect metrics or acknowledge samples. Stale and
+unavailable clear values; paused data remains explicitly marked.
+
+Retain the installed 0.2.0-telemetry and backups until separate owner
+approval. Compare app0 range, exact candidate hash, partitions and
+rollback readback before physical write. No firmware upload or Store
+package promotion in this checkpoint. Review upstream dependency
+licenses/notices before redistribution. CI artifacts remain temporary.

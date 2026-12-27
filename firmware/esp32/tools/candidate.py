@@ -13,7 +13,8 @@ METADATA = "build.json"
 MANIFEST = "SHA256SUMS"
 TARGET = "ciy1-verification"
 PURPOSES = {TARGET: "verification-only; no upload",
-            "ciy1-telemetry": "telemetry-receiver-only; no upload"}
+            "ciy1-telemetry": "telemetry-receiver-only; no upload",
+            "ciy1-main": "lcd-main-build-only; no upload"}
 
 
 def digest(path):

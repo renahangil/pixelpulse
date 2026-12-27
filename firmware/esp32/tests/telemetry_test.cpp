@@ -70,25 +70,31 @@ int main() {
     require(feed(r, hello, now) == ack, "hello ack");
     require(feed(r, open, now) == ready, "ready exact");
   };
+  require(r.status(0) == PresentationStatus::idle, "idle status");
   require(feed(r, open, 0).empty(), "no open without hello");
   require(feed(r, live, 0).empty() && r.presentation(0).state == TelemetryState::unavailable,
           "no data before consent/negotiation");
   negotiate(10);
+  require(r.status(10) == PresentationStatus::waiting, "waiting status");
   require(feed(r, live, 11).empty(), "sample no acknowledgement");
+  require(r.status(11) == PresentationStatus::live, "live status");
   auto x = r.presentation(12);
   require(x.state == TelemetryState::live && x.age_ms == 1 && x.age_available, "live age");
   require(x.metrics[0].available && x.metrics[0].value == 123 &&
           x.metrics[1].value == 456 && !x.metrics[2].available && x.metrics[3].value == 789,
           "exact four values and null");
   require(feed(r, paused, 20).empty(), "paused no acknowledgement");
+  require(r.status(30) == PresentationStatus::paused, "paused status");
   x = r.presentation(30);
   require(x.state == TelemetryState::paused && x.age_ms == (std::numeric_limits<std::uint32_t>::max)(),
           "paused age saturates");
   require(feed(r, unavailable, 40).empty(), "unavailable no acknowledgement");
+  require(r.status(40) == PresentationStatus::unavailable, "unavailable status");
   x = r.presentation(40);
   require(x.state == TelemetryState::unavailable && !x.age_available &&
           !x.metrics[0].available && !x.metrics[3].available, "unavailable clears data");
   require(feed(r, stop, 41).empty(), "stop no acknowledgement");
+  require(r.status(41) == PresentationStatus::idle, "stop idle status");
   require(feed(r, live, 42).empty() && r.presentation(42).state == TelemetryState::unavailable,
           "stop clears session");
 
@@ -100,9 +106,11 @@ int main() {
   feed(r, aged, 5001);
   require(r.presentation(5001).state == TelemetryState::live, "live at 9999");
   require(r.presentation(5002).state == TelemetryState::unavailable, "source age TTL");
+  require(r.status(5002) == PresentationStatus::stale, "source expired status");
   feed(r, paused, 5010);
   require(r.presentation(15009).state == TelemetryState::paused, "paused before receipt TTL");
   require(r.presentation(15010).state == TelemetryState::unavailable, "paused receipt TTL");
+  require(r.status(15010) == PresentationStatus::stale, "receipt expired status");
   feed(r, live, 15011);
   require(r.presentation(15011).state == TelemetryState::unavailable, "expired session cannot resume");
   const auto rollover = (std::numeric_limits<std::uint32_t>::max)() - 100;

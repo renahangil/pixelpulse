@@ -330,3 +330,32 @@ F3.13.2 approved (CI #64, 6 checks). Implement isolated PP1 receiver and bounded
 F3.13.3 physically validated and owner approved (CI #65, six checks; 82/82 preparation and physical criteria). The native worker shares one exclusive serial lease with verification, starts only after independent Settings consent and a current paired 0.2.0-telemetry receiver, and reads the existing cache at 2/5-second cadence. Stop, rescan, change/forget pairing, hot-plug and shutdown revoke the session. No automatic metric-sharing reconnect, no firmware write or LCD activation. New explicit consent is required after revalidation. Validate CI, physical port release and actual host performance before advancing. Original schedule unchanged; preserve the three accepted RustSec warnings.
 
 In-flight driver writes may finish before revocation takes effect; the receiver's expiry is the fallback when stop cannot be delivered. No dynamic Windows resource figures claimed until physical measurement.
+
+
+### F3.13.4 owner acceptance and F3.13.5 — MAIN build-only (2026-12-27)
+
+Owner accepted all 12 practical test groups and the consolidated F3.13.4
+report. CI #67 passed six jobs; 100 automated test cases and 196 firmware
+assertions were recorded, and the three previously accepted RustSec warnings
+remain. Windows LocalTest / sole CIY1 device, 120 process-tree samples over
+240.089 s: baseline/passive/active/recovery CPU 0.046/0.075/0.029/0.049%;
+working set 448.958/449.378/449.184/449.096 MiB; private committed memory
+248.357/248.043/245.537/251.420 MiB. Eight processes at each observation.
+The transient COM3 access-denied during locale validation resolved on retry
+and three subsequent opens; root cause unconfirmed. Results are short
+single-machine observations, not resident-private release targets or a leak
+certification. CSV evidence was recalculated from the supplied transcript.
+No physical LCD rendering yet.
+
+F3.13.5 approved for build-only on existing feature branch. Add separate
+CIY1 MAIN LCD target, portable view model and LVGL adapter, explicit status
+for stale/paused/unavailable/idle, bounded latest snapshot and refresh
+cadence. Host accepts only exact telemetry receiver or MAIN candidate
+version; still requires fresh verification/pairing on version changes and
+separate session consent. Do not claim the actual display output based on
+host sending frames. No touch/brightness command, rotation, other pages,
+network, firmware write, merge, release or schedule change. Pinned display
+dependencies and source profile documented in firmware README. Full six CI
+checks and exact RAM/Flash/artifact evidence are pending. Physical LCD,
+timing, PSRAM/headroom, board electrical validation and rollback are separate
+approval gates. PP-167/172/174 remain In Progress, original dates unchanged.
