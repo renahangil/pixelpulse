@@ -19,6 +19,7 @@ use std::{
     fs::{File, OpenOptions},
     io::{Read, Write},
     os::windows::{fs::OpenOptionsExt, io::AsRawHandle},
+    sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
 };
 
@@ -29,7 +30,7 @@ pub fn verify_native(current: &Snapshot, consent: Consent) -> Result<VerifiedDis
     session::verify(current, consent, &nonce, &mut NativeFactory)
 }
 
-fn fresh_nonce() -> Result<Nonce, TransportError> {
+pub(super) fn fresh_nonce() -> Result<Nonce, TransportError> {
     let mut bytes = [0u8; 16];
     // SAFETY: writable fixed-size buffer; NULL algorithm with system-preferred RNG.
     unsafe { BCryptGenRandom(None, &mut bytes, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }
@@ -88,12 +89,36 @@ fn configure(dcb: &mut DCB) {
     dcb._bitfield = 1;
 }
 
-struct NativeFactory;
-struct NativeTransport(File);
+// Verification and telemetry share one process-wide exclusive slot, even
+// when discovery changes to another locator. Drop closes the handle first.
+static SERIAL_IN_USE: AtomicBool = AtomicBool::new(false);
+
+struct SerialLease;
+
+impl SerialLease {
+    fn acquire() -> Result<Self, TransportError> {
+        SERIAL_IN_USE
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .map(|_| Self)
+            .map_err(|_| TransportError::Busy)
+    }
+}
+
+impl Drop for SerialLease {
+    fn drop(&mut self) {
+        SERIAL_IN_USE.store(false, Ordering::Release);
+    }
+}
+
+pub(super) struct NativeFactory;
+pub(super) struct NativeTransport {
+    file: File,
+    _lease: SerialLease,
+}
 
 impl NativeTransport {
     fn handle(&self) -> HANDLE {
-        HANDLE(self.0.as_raw_handle())
+        HANDLE(self.file.as_raw_handle())
     }
     fn set_timeouts(&self, budget: Duration) -> Result<(), TransportError> {
         let timeouts = timeouts(budget)?;
@@ -113,6 +138,7 @@ impl TransportFactory for NativeFactory {
         if config != CONFIG {
             return Err(TransportError::Io);
         }
+        let lease = SerialLease::acquire()?;
         let start = Instant::now();
         // Reconcile passive OS metadata immediately before opening. Never use COM aliases.
         let fresh = summarize(
@@ -129,7 +155,10 @@ impl TransportFactory for NativeFactory {
             .share_mode(0)
             .open(&candidate.interface_id)
             .map_err(|e| classify_error(e.raw_os_error()))?;
-        let transport = NativeTransport(file);
+        let transport = NativeTransport {
+            file,
+            _lease: lease,
+        };
         remaining(start, budget)?;
         let mut dcb = DCB {
             DCBlength: std::mem::size_of::<DCB>() as u32,
@@ -154,7 +183,7 @@ impl Transport for NativeTransport {
             self.set_timeouts(remaining(start, budget)?)?;
             remaining(start, budget)?;
             let n = self
-                .0
+                .file
                 .write(bytes)
                 .map_err(|e| classify_error(e.raw_os_error()))?;
             remaining(start, budget)?;
@@ -170,7 +199,7 @@ impl Transport for NativeTransport {
         self.set_timeouts(remaining(start, budget)?)?;
         remaining(start, budget)?;
         let n = self
-            .0
+            .file
             .read(buffer)
             .map_err(|e| classify_error(e.raw_os_error()))?;
         remaining(start, budget)?;
@@ -230,5 +259,9 @@ mod tests {
             NativeFactory.open_exclusive(&candidate, CONFIG, Duration::from_secs(3)),
             Err(TransportError::Disconnected)
         ));
+        let lease = SerialLease::acquire().unwrap();
+        assert!(matches!(SerialLease::acquire(), Err(TransportError::Busy)));
+        drop(lease);
+        assert!(SerialLease::acquire().is_ok());
     }
 }

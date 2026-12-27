@@ -1,4 +1,4 @@
-//! Host-side PP1 telemetry engine. Not activated by any IPC or native worker yet.
+//! Host-side PP1 telemetry engine. Driven by a separate consent-bound worker.
 //! The caller owns the exclusive worker slot, fresh OS-random nonce, and live
 //! authorization checks. No hardware collector or firmware command is used here.
 use super::{
@@ -235,7 +235,7 @@ fn sample_frame(
 }
 
 /// One exclusive connection. No thread, retries or queued frames. Dropping this
-/// value closes the connection; the future native worker drives it at deadlines.
+/// value closes the connection; the native worker drives it at deadlines.
 pub struct HostSession<T: Transport> {
     transport: Option<T>,
     consent: Consent,

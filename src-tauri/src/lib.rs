@@ -32,6 +32,8 @@ pub fn run() {
             external_display::verify_external_display,
             external_display::set_external_pairing,
             external_display::forget_external_pairing,
+            external_display::start_external_telemetry,
+            external_display::stop_external_telemetry,
             commands::get_monitoring_paused,
             commands::set_monitoring_paused,
             commands::get_glass_mode,

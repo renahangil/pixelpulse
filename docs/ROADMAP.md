@@ -324,3 +324,9 @@ existing verified-only behavior. F3.13.3 not started.
 ### F3.13.3 — receiver build-only gate
 
 F3.13.2 approved (CI #64, 6 checks). Implement isolated PP1 receiver and bounded UART adapter; build both CIY1 targets and compare static RAM/Flash, preserve firmware verification flow. Acceptance: portable tests, six CI checks, candidate integrity and physical flash gate separately approved. No LCD activation, no native host worker integration, no firmware write. Original schedule unchanged.
+
+### F3.13.4 — native transport integration
+
+F3.13.3 physically validated and owner approved (CI #65, six checks; 82/82 preparation and physical criteria). The native worker shares one exclusive serial lease with verification, starts only after independent Settings consent and a current paired 0.2.0-telemetry receiver, and reads the existing cache at 2/5-second cadence. Stop, rescan, change/forget pairing, hot-plug and shutdown revoke the session. No automatic metric-sharing reconnect, no firmware write or LCD activation. New explicit consent is required after revalidation. Validate CI, physical port release and actual host performance before advancing. Original schedule unchanged; preserve the three accepted RustSec warnings.
+
+In-flight driver writes may finish before revocation takes effect; the receiver's expiry is the fallback when stop cannot be delivered. No dynamic Windows resource figures claimed until physical measurement.

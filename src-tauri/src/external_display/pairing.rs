@@ -156,6 +156,17 @@ impl Pairing {
         };
     }
 
+    // Only the physically validated receiver version supports this extension.
+    // Pairing never grants permission to transmit metrics by itself.
+    pub(super) fn telemetry_record(&self) -> Option<(&RememberedDisplay, u64)> {
+        self.record
+            .as_ref()
+            .filter(|record| {
+                self.status == Status::Available && record.firmware == "0.2.0-telemetry"
+            })
+            .map(|record| (record, self.epoch))
+    }
+
     pub(super) fn clear_pending(&mut self) {
         self.pending = None;
     }
@@ -323,6 +334,32 @@ mod tests {
         let unknown = snapshot(3, "unknown", "COM4");
         assert!(restarted.on_scan(&unknown).is_none());
         assert_eq!(restarted.view(&unknown).status, Status::Offline);
+    }
+
+    #[test]
+    fn telemetry_requires_available_receiver_and_revokes_on_scan() {
+        let s = snapshot(1, "locator", "COM3");
+        let mut state = Pairing::new(None);
+        assert!(state.telemetry_record().is_none());
+        assert!(state.offer(&s, 1, "locator", display("id-1")));
+        state
+            .decide(&s, 1, Decision::UseOnce, |_| Ok(()))
+            .unwrap();
+        assert!(state.telemetry_record().is_none());
+        let mut receiver = display("id-1");
+        receiver.firmware = "0.2.0-telemetry".into();
+        assert!(state.offer(&s, 1, "locator", receiver.clone()));
+        state
+            .decide(&s, 2, Decision::UseOnce, |_| Ok(()))
+            .unwrap();
+        let (_, epoch) = state.telemetry_record().unwrap();
+        let next = snapshot(2, "locator", "COM3");
+        let (recheck, _) = state.on_scan(&next).unwrap();
+        assert!(state.telemetry_record().is_none());
+        state.finish_revalidation(recheck, Some(&receiver));
+        assert_eq!(state.telemetry_record().unwrap().1, epoch);
+        state.forget(|_| Ok(())).unwrap();
+        assert!(state.telemetry_record().is_none());
     }
 
     #[test]

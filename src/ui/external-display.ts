@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { t, type TextKey } from "./i18n";
-import { candidatePort, canVerify, discoveryState, verificationHint, verificationMessage, type Candidate, type DiscoverySnapshot, type PairingDecision, type PairingView } from "./external-display-model";
+import { candidatePort, canVerify, discoveryState, verificationHint, verificationMessage, type Candidate, type DiscoverySnapshot, type PairingDecision, type PairingView, type TelemetryView, canStartTelemetry, telemetryActive } from "./external-display-model";
 
 export interface ExternalDisplaysView {
   refresh(): Promise<void>;
@@ -80,7 +80,35 @@ export function mountExternalDisplays(panel: HTMLElement): ExternalDisplaysView 
   });
   offer.append(offerLegend, offerNote, actions);
   pairing.append(pairingLegend, pairingStatus, forget);
-  panel.append(explanation, rescan, status, choices, result, offer, pairing);
+  const telemetryPanel = document.createElement("fieldset");
+  telemetryPanel.className = "external-display-choices";
+  const telemetryLegend = document.createElement("legend");
+  telemetryLegend.textContent = t("displayTelemetry");
+  const metricConsentLabel = document.createElement("label");
+  metricConsentLabel.className = "external-display-consent";
+  const metricConsent = document.createElement("input");
+  metricConsent.type = "checkbox";
+  metricConsent.id = "external-display-metric-consent";
+  const metricConsentText = document.createElement("span");
+  metricConsentText.textContent = t("displayTelemetryConsent");
+  metricConsentLabel.append(metricConsent, metricConsentText);
+  const startMetrics = document.createElement("button");
+  startMetrics.type = "button";
+  startMetrics.textContent = t("displayTelemetryStart");
+  const stopMetrics = document.createElement("button");
+  stopMetrics.type = "button";
+  stopMetrics.textContent = t("displayTelemetryStop");
+  const telemetryStatus = document.createElement("p");
+  telemetryStatus.id = "external-display-telemetry-status";
+  telemetryStatus.setAttribute("role", "status");
+  telemetryStatus.setAttribute("aria-atomic", "true");
+  startMetrics.setAttribute("aria-describedby", telemetryStatus.id);
+  stopMetrics.setAttribute("aria-describedby", telemetryStatus.id);
+  const telemetryActions = document.createElement("div");
+  telemetryActions.className = "external-display-pairing-actions";
+  telemetryActions.append(startMetrics, stopMetrics);
+  telemetryPanel.append(telemetryLegend, metricConsentLabel, telemetryActions, telemetryStatus);
+  panel.append(explanation, rescan, status, choices, result, offer, pairing, telemetryPanel);
 
   let disposed = false;
   let generation = 0;
@@ -91,12 +119,74 @@ export function mountExternalDisplays(panel: HTMLElement): ExternalDisplaysView 
   let blockedRevision: number | undefined;
   let policy: PairingView | undefined;
   let editing = false;
+  let telemetry: TelemetryView | undefined;
+  let telemetryRevision: number | undefined;
+  let changingTelemetry = false;
+
+  function updateTelemetry(): void {
+    const active = telemetryActive(telemetry);
+    const busy = changingTelemetry || editing || verifying || requesting;
+    metricConsent.disabled = !telemetry?.eligible || active || busy;
+    startMetrics.disabled = !canStartTelemetry(telemetry, metricConsent.checked, busy);
+    stopMetrics.disabled = !active || telemetry?.state === "stopping" || changingTelemetry;
+    const labels = {
+      idle: "displayTelemetryIdle", starting: "displayTelemetryStarting",
+      sharing: "displayTelemetrySharing", stopping: "displayTelemetryStopping",
+      stopped: "displayTelemetryStopped", failed: "displayTelemetryFailed",
+      unsupported: "displayTelemetryUnsupported",
+    } as const;
+    const key = telemetry?.state === "idle" && !telemetry.eligible ?
+      "displayTelemetryUnavailable" : labels[telemetry?.state ?? "unsupported"];
+    if (telemetryStatus.textContent !== t(key)) telemetryStatus.textContent = t(key);
+  }
+
+  function renderTelemetry(current: DiscoverySnapshot | undefined): void {
+    const next = current?.telemetry;
+    if (current?.revision !== telemetryRevision || !next?.eligible || telemetryActive(next)) {
+      metricConsent.checked = false;
+    }
+    telemetryRevision = current?.revision;
+    telemetry = next;
+    updateTelemetry();
+  }
+
+  metricConsent.addEventListener("change", updateTelemetry);
+  startMetrics.addEventListener("click", async () => {
+    if (disposed || telemetryRevision === undefined ||
+        !canStartTelemetry(telemetry, metricConsent.checked, changingTelemetry || editing || verifying || requesting)) return;
+    changingTelemetry = true;
+    metricConsent.checked = false;
+    updateControls();
+    try {
+      await invoke("start_external_telemetry", {revision: telemetryRevision, explicitlyApproved: true});
+      await refresh();
+    } catch {
+      if (!disposed) await refresh();
+    } finally {
+      changingTelemetry = false;
+      if (!disposed) updateControls();
+    }
+  });
+  stopMetrics.addEventListener("click", async () => {
+    if (disposed || changingTelemetry || !telemetryActive(telemetry)) return;
+    changingTelemetry = true;
+    updateControls();
+    try {
+      await invoke("stop_external_telemetry");
+      await refresh();
+    } catch {
+      if (!disposed) telemetryStatus.textContent = t("displayTelemetryFailed");
+    } finally {
+      changingTelemetry = false;
+      if (!disposed) updateControls();
+    }
+  });
 
   function renderStatus(key: TextKey): void {
     if (status.textContent !== t(key)) status.textContent = t(key);
   }
   function updateControls(): void {
-    const busy = verifying || requesting || editing || policy?.status === "checking";
+    const busy = verifying || requesting || editing || policy?.status === "checking" || telemetryActive(telemetry) || changingTelemetry;
     consent.disabled = !selected || busy;
     for (const button of buttons) button.disabled = busy;
     forget.disabled = editing || verifying || requesting;
@@ -106,6 +196,7 @@ export function mountExternalDisplays(panel: HTMLElement): ExternalDisplaysView 
     if (hint.textContent !== guidance) hint.textContent = guidance;
     for (const radio of list.querySelectorAll<HTMLInputElement>("input")) radio.disabled = busy;
     rescan.setAttribute("aria-disabled", String(requesting || verifying || editing));
+    updateTelemetry();
   }
   function renderPairing(current: PairingView | undefined): void {
     policy = current;
@@ -128,7 +219,7 @@ export function mountExternalDisplays(panel: HTMLElement): ExternalDisplaysView 
   }
   async function decide(decision: PairingDecision): Promise<void> {
     const receipt = policy?.pending_receipt;
-    if (disposed || editing || verifying || requesting || receipt == null || policy?.status === "checking") return;
+    if (disposed || editing || verifying || requesting || receipt == null || policy?.status === "checking" || telemetryActive(telemetry)) return;
     editing = true;
     updateControls();
     try {
@@ -220,6 +311,7 @@ export function mountExternalDisplays(panel: HTMLElement): ExternalDisplaysView 
       blockedRevision = undefined;
       const state = discoveryState(current);
       renderStatus(state);
+      renderTelemetry(current);
       renderPairing(current.pairing);
       if (snapshot?.revision === current.revision && state === "displayCandidates") return;
       if (snapshot && (verifying || result.textContent)) result.textContent = t("displayStale");
@@ -229,13 +321,14 @@ export function mountExternalDisplays(panel: HTMLElement): ExternalDisplaysView 
       if (disposed || token !== generation) return;
       clearList();
       renderPairing(undefined);
+      renderTelemetry(undefined);
       renderStatus("displayUnavailable");
       if (verifying || result.textContent) result.textContent = t("displayStale");
     }
   }
   consent.addEventListener("change", updateControls);
   verify.addEventListener("click", async () => {
-    if (disposed || !snapshot || !selected || !canVerify(snapshot, selected, consent.checked, verifying || requesting || editing || policy?.status === "checking")) return;
+    if (disposed || !snapshot || !selected || !canVerify(snapshot, selected, consent.checked, verifying || requesting || editing || policy?.status === "checking" || telemetryActive(telemetry) || changingTelemetry)) return;
     const { revision } = snapshot;
     const candidate = selected;
     verifying = true;
@@ -264,6 +357,7 @@ export function mountExternalDisplays(panel: HTMLElement): ExternalDisplaysView 
     blockedRevision = snapshot?.revision;
     clearList();
     renderPairing(undefined);
+    metricConsent.checked = false;
     result.textContent = "";
     renderStatus("displayScanning");
     try {

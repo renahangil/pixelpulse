@@ -8,12 +8,26 @@ export interface PairingView {
   port: string | null;
 }
 
+export interface TelemetryView {
+  state: "idle" | "starting" | "sharing" | "stopping" | "stopped" | "failed" | "unsupported";
+  eligible: boolean;
+}
+
+export function telemetryActive(view: TelemetryView | undefined): boolean {
+  return view?.state === "starting" || view?.state === "sharing" || view?.state === "stopping";
+}
+
+export function canStartTelemetry(view: TelemetryView | undefined, consent: boolean, busy: boolean): boolean {
+  return !!view?.eligible && view.state !== "unsupported" && !telemetryActive(view) && consent && !busy;
+}
+
 export interface DiscoverySnapshot {
   revision: number;
   ready: boolean;
   available: boolean;
   candidates: Candidate[];
   pairing?: PairingView;
+  telemetry?: TelemetryView;
 }
 
 // Only display validated port labels; interface identifiers remain internal.

@@ -291,3 +291,25 @@ test("pairing is a separate explicit decision and does not send telemetry or fir
     for (const key of ["displayAlwaysUse","displayUseOnce","displayNotNow","displayForget","displayPairingOffline","displayPairingAvailable","displayPairingUnverified"]) assert.ok(locale[key]);
   }
 });
+
+test("metric sharing requires separate consent and a compatible paired receiver", async () => {
+  const { canStartTelemetry, telemetryActive } = await import("../src/ui/external-display-model.ts");
+  assert.equal(canStartTelemetry(undefined, true, false), false);
+  assert.equal(canStartTelemetry({state:"idle",eligible:false}, true, false), false);
+  assert.equal(canStartTelemetry({state:"idle",eligible:true}, false, false), false);
+  assert.equal(canStartTelemetry({state:"idle",eligible:true}, true, true), false);
+  assert.equal(canStartTelemetry({state:"idle",eligible:true}, true, false), true);
+  for (const state of ["starting","sharing","stopping"]) {
+    assert.equal(telemetryActive({state,eligible:true}), true);
+    assert.equal(canStartTelemetry({state,eligible:true}, true, false), false);
+  }
+  assert.equal(canStartTelemetry({state:"unsupported",eligible:true}, true, false), false);
+  const view = read("src/ui/external-display.ts");
+  assert.match(view, /metricConsent\.type = "checkbox"/);
+  assert.match(view, /invoke\("start_external_telemetry"/);
+  assert.match(view, /invoke\("stop_external_telemetry"\)/);
+  assert.match(view, /telemetryStatus\.setAttribute\("role", "status"\)/);
+  for (const locale of Object.values(catalog)) {
+    for (const key of ["displayTelemetry","displayTelemetryConsent","displayTelemetryStart","displayTelemetryStop","displayTelemetryIdle","displayTelemetryStarting","displayTelemetrySharing","displayTelemetryStopping","displayTelemetryStopped","displayTelemetryFailed","displayTelemetryUnsupported","displayTelemetryUnavailable"]) assert.ok(locale[key]);
+  }
+});

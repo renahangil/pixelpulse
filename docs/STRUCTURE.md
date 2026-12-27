@@ -43,7 +43,7 @@ Generated dependencies, test captures, binaries and package staging are excluded
 | `firmware/esp32/` | CIY1 verification responder, bounded UART adapter, native tests and isolated PlatformIO build-only firmware and candidate integrity tooling; separate from the Store package. |
 | `protocol/v1/` | Shared serial wire protocol and synthetic interoperability fixtures. |
 | `protocol/v1/TELEMETRY.md`, `telemetry-contract.mjs`, `telemetry.test.mjs`, `fixtures/telemetry-v1.jsonl` | Versioned telemetry extension specification, test-only executable reference, automated contracts and synthetic wire vectors; no production transport. |
-| `src-tauri/src/external_display/telemetry.rs` | Transport-independent host telemetry engine, separate in-memory consent, bounded negotiation and paced cache-only wire frames; not activated by IPC/native worker. |
+| `src-tauri/src/external_display/telemetry.rs` | Transport-independent host telemetry engine, separate in-memory consent, bounded negotiation and paced cache-only wire frames; driven by the native telemetry worker. |
 | `src-tauri/src/external_display/pairing.rs` | Local single-device pairing policy, revision-bound receipts, identity comparison and revocation. |
 | `src-tauri/src/ai/` | Placeholder for a future local usage collector. |
 | `src-tauri/examples/coletor_cli.rs` | Standalone sample and process resource diagnostic. |
@@ -61,3 +61,7 @@ sysinfo is MIT. window-vibrancy, nvml-wrapper and windows are available under MI
 ### Firmware telemetry receiver (F3.13.3)
 
 `firmware/esp32/include/pp_telemetry.hpp`: fixed-capacity protocol receiver and state. `pp_telemetry_adapter.hpp`: bounded UART polling, separate from Arduino entrypoint and verification-only adapter. `tests/telemetry_test.cpp`: portable receiver/adapter contracts. `ciy1-telemetry`: independent build-only target; no display driver initialization.
+
+### Native host transport (F3.13.4)
+
+`src-tauri/src/external_display/telemetry_worker.rs` drives a single consent-bound session, with bounded waits, revision/identity/epoch revocation and explicit lifecycle status. The native serial adapter owns one exclusive lease for verification and telemetry; Settings start/stop commands do not modify firmware or persist sharing consent.

@@ -90,3 +90,7 @@ physical checks before activation. No claim of universal compatibility.
 ### Firmware implementation gate (F3.13.3)
 
 CIY1 telemetry receiver implements the canonical frames in an isolated build-only target, with bounded storage and fail-closed state. Portable tests and CI builds precede any physical write. Host transport integration, display rendering and live hardware validation remain separate gates.
+
+### F3.13.4 native host integration
+
+The Settings-only metric sharing controls require fresh explicit session consent and a revalidated receiver (0.2.0-telemetry). The worker uses a single exclusive native serial lease shared with verification, reads only the existing cache, and closes on stop, revision/identity/epoch changes, disconnect or shutdown. Pairing persistence does not persist sharing permission; no automatic sharing retry or firmware operation. Physical host performance and end-to-end display rendering remain separate gates.

@@ -11,6 +11,8 @@ pub use discovery::{Candidate, Snapshot};
 #[cfg(windows)]
 mod native_serial;
 #[cfg(windows)]
+mod telemetry_worker;
+#[cfg(windows)]
 mod verification_worker;
 #[cfg(windows)]
 mod windows;
@@ -39,6 +41,8 @@ pub struct Discovery {
     worker: Mutex<Option<JoinHandle<()>>>,
     #[cfg(windows)]
     verification: Arc<Mutex<verification_worker::VerificationWorker>>,
+    #[cfg(windows)]
+    telemetry_worker: Arc<Mutex<telemetry_worker::Worker>>,
 }
 
 impl Discovery {
@@ -56,6 +60,10 @@ impl Discovery {
         ));
         #[cfg(windows)]
         let verifier = verification.clone();
+        #[cfg(windows)]
+        let telemetry_worker = Arc::new(Mutex::new(telemetry_worker::Worker::default()));
+        #[cfg(windows)]
+        let streamer = telemetry_worker.clone();
         let shared = snapshot.clone();
         let stopping = stop.clone();
         #[cfg(windows)]
@@ -94,6 +102,12 @@ impl Discovery {
                         };
                     if changed {
                         let _ = app.emit_to("settings", "external-displays-changed", ());
+                    }
+                    // Any new revision revokes sharing. Join outside the policy
+                    // locks before allowing the verifier to open the port.
+                    #[cfg(windows)]
+                    if let Ok(mut worker) = streamer.lock() {
+                        worker.shutdown();
                     }
                     // Revalidate only a previously approved local locator, never all USB candidates.
                     #[cfg(windows)]
@@ -160,6 +174,8 @@ impl Discovery {
             worker: Mutex::new(worker),
             #[cfg(windows)]
             verification,
+            #[cfg(windows)]
+            telemetry_worker,
         }
     }
 
@@ -171,6 +187,9 @@ impl Discovery {
         interface_id: &str,
         explicitly_approved: bool,
     ) -> Result<(), StartError> {
+        if self.telemetry_active() {
+            return Err(StartError::Busy);
+        }
         let mut worker = self.verification.try_lock().map_err(|_| StartError::Busy)?;
         worker.start(
             self.snapshot.clone(),
@@ -200,9 +219,32 @@ impl Discovery {
         }
     }
 
+    #[cfg(windows)]
+    fn telemetry_active(&self) -> bool {
+        self.telemetry_worker.lock().map_or(true, |worker| {
+            matches!(
+                worker.status(),
+                telemetry_worker::Status::Starting
+                    | telemetry_worker::Status::Sharing
+                    | telemetry_worker::Status::Stopping
+            )
+        })
+    }
+
+    fn cancel_telemetry(&self) {
+        #[cfg(windows)]
+        if let Ok(worker) = self.telemetry_worker.lock() {
+            worker.cancel();
+        }
+    }
+
     pub fn stop(&self) {
         self.stop.store(true, Ordering::Release);
         let _ = self.wake.try_send(());
+        #[cfg(windows)]
+        if let Ok(mut worker) = self.telemetry_worker.lock() {
+            worker.shutdown();
+        }
         #[cfg(windows)]
         if let Ok(mut worker) = self.verification.lock() {
             worker.shutdown();
@@ -220,6 +262,13 @@ pub struct DisplayView {
     #[serde(flatten)]
     snapshot: Snapshot,
     pairing: PairingView,
+    telemetry: TelemetryView,
+}
+
+#[derive(serde::Serialize)]
+struct TelemetryView {
+    state: &'static str,
+    eligible: bool,
 }
 
 #[tauri::command]
@@ -230,11 +279,34 @@ pub fn get_external_displays(
     if window.label() != "settings" {
         return Err("Settings window required".into());
     }
+    #[cfg(windows)]
+    let telemetry_status = {
+        use telemetry_worker::Status;
+        match state
+            .telemetry_worker
+            .try_lock()
+            .map(|worker| worker.status())
+            .unwrap_or(Status::Stopping)
+        {
+            Status::Idle => "idle",
+            Status::Starting => "starting",
+            Status::Sharing => "sharing",
+            Status::Stopping => "stopping",
+            Status::Stopped => "stopped",
+            Status::Failed => "failed",
+        }
+    };
+    #[cfg(not(windows))]
+    let telemetry_status = "unsupported";
     let snapshot = state.snapshot.lock().map_err(|_| "Discovery unavailable")?;
     let pairing = state.pairing.lock().map_err(|_| "Pairing unavailable")?;
     Ok(DisplayView {
         pairing: pairing.view(&snapshot),
         snapshot: snapshot.clone(),
+        telemetry: TelemetryView {
+            state: telemetry_status,
+            eligible: cfg!(windows) && pairing.telemetry_record().is_some(),
+        },
     })
 }
 
@@ -249,6 +321,7 @@ pub fn set_external_pairing(
         return Err("Settings window required".into());
     }
     let state = app.state::<Discovery>();
+    state.cancel_telemetry();
     let snapshot = state.snapshot.lock().map_err(|_| "Discovery unavailable")?;
     let mut pairing = state.pairing.lock().map_err(|_| "Pairing unavailable")?;
     pairing.decide(&snapshot, receipt, decision, |value| {
@@ -268,6 +341,7 @@ pub fn forget_external_pairing(app: AppHandle, window: WebviewWindow) -> Result<
         return Err("Settings window required".into());
     }
     let state = app.state::<Discovery>();
+    state.cancel_telemetry();
     let mut pairing = state.pairing.lock().map_err(|_| "Pairing unavailable")?;
     pairing.forget(|value| {
         app.state::<Settings>()
@@ -288,6 +362,7 @@ pub fn rescan_external_displays(
     if window.label() != "settings" {
         return Err("Settings window required".into());
     }
+    state.cancel_telemetry();
     match state.wake.try_send(()) {
         Ok(()) | Err(TrySendError::Full(())) => Ok(()),
         Err(TrySendError::Disconnected(())) => Err("Discovery unavailable".into()),
@@ -368,4 +443,50 @@ pub async fn verify_external_display(
         let _ = (app, revision, interface_id);
         Ok("unavailable")
     }
+}
+
+#[tauri::command]
+pub fn start_external_telemetry(
+    app: AppHandle,
+    window: WebviewWindow,
+    revision: u64,
+    explicitly_approved: bool,
+) -> Result<(), String> {
+    if window.label() != "settings" || !explicitly_approved {
+        return Err("denied".into());
+    }
+    #[cfg(windows)]
+    {
+        let state = app.state::<Discovery>();
+        if state.stop.load(Ordering::Acquire) {
+            return Err("unavailable".into());
+        }
+        let mut worker = state.telemetry_worker.try_lock().map_err(|_| "busy")?;
+        worker
+            .start(
+                app.clone(),
+                state.snapshot.clone(),
+                state.pairing.clone(),
+                revision,
+                explicitly_approved,
+            )
+            .map_err(str::to_owned)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, revision);
+        Err("unsupported".into())
+    }
+}
+
+#[tauri::command]
+pub fn stop_external_telemetry(
+    state: State<'_, Discovery>,
+    window: WebviewWindow,
+) -> Result<(), String> {
+    if window.label() != "settings" {
+        return Err("denied".into());
+    }
+    state.cancel_telemetry();
+    Ok(())
 }
