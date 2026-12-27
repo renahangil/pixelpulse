@@ -359,3 +359,33 @@ dependencies and source profile documented in firmware README. Full six CI
 checks and exact RAM/Flash/artifact evidence are pending. Physical LCD,
 timing, PSRAM/headroom, board electrical validation and rollback are separate
 approval gates. PP-167/172/174 remain In Progress, original dates unchanged.
+
+### F3.13.5 acceptance and F3.13.5.A — warning qualification (2026-12-27)
+
+Owner accepted CI #68 build-only evidence (six checks, 61 Rust tests,
+45 verification and 159 receiver assertions). MAIN static RAM 87,052 /
+327,680 B (26.6%), app Flash 587,377 / 6,553,600 B (9.0%). Four RustSec
+warnings: chrono, proc-macro-error, glib, field-offset (new yanked release);
+one third-party const warning and four separate auditor installer yanks.
+Owner authorized investigation and proportionate fixes, not physical upload.
+
+Registry index and field-offset upstream 0.3.8 release confirm a non-yanked
+compatible semver candidate for GTK's ^0.3 requirement; update only its
+lock record, retaining rustc_version for other dependents. Upstream includes
+alignment, lifetime invariance and pointer provenance fixes. No forced GTK
+or Tauri migration. CI will check both locked graphs and compile GTK on
+Ubuntu, in addition to all existing Windows gates. chrono advisory has no
+patched version, serde_with still lists it as optional even in 3.25.0;
+GTK 0.18 transitively selects glib 0.18 and proc-macro-error through its
+macros; coordinated GTK stack upgrade is out of scope absent separate
+approval and actual Ubuntu port validation. Do not suppress advisories.
+
+Keep pinned smartdisplay 2.1.1 and LVGL, patch only its log tag to
+const char* after explicit package install; check version and exact
+declaration, fail on unexpected source, no warning suppression.
+Build RustSec 0.23.0 from verified crate archive and original lock digest
+with only four exact non-yanked dependency lock updates (serde trio 1.0.230,
+pin-project-lite 0.2.19); no broad update or ignore. Local patch/idempotence
+and four-record lock comparison passed; CI compilation/audit pending.
+No firmware write, no merge/release, no runtime Ubuntu compatibility claim.
+Original branch, milestone schedule and Jira PP-167/172/174 retained.

@@ -118,3 +118,19 @@ approval. Compare app0 range, exact candidate hash, partitions and
 rollback readback before physical write. No firmware upload or Store
 package promotion in this checkpoint. Review upstream dependency
 licenses/notices before redistribution. CI artifacts remain temporary.
+
+### Reproducible MAIN dependency correction (F3.13.5.A)
+
+For the pinned smartdisplay 2.1.1 package, the CI applies a const-correct
+log tag before compiling, without suppressing compiler diagnostics.
+From the repository root (both PowerShell and Bash):
+
+```sh
+pio pkg install --project-dir firmware/esp32 -e ciy1-main
+python firmware/esp32/tools/patch_smartdisplay.py firmware/esp32/.pio/libdeps/ciy1-main/esp32_smartdisplay
+pio run --project-dir firmware/esp32 -e ciy1-main
+```
+
+The patch is idempotent and refuses unexpected versions/declarations.
+It affects only the string literal log tag; no pin, protocol, timing,
+capability, or display configuration changes. Build only; no upload.
