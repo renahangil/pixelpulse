@@ -38,6 +38,8 @@ jobs:
         run: npm ci
       - name: Test accessibility contracts
         run: node --test tests/accessibility.test.mjs
+      - name: Test telemetry protocol contract
+        run: node --test protocol/v1/telemetry.test.mjs
       - name: Verify reduced motion and readout focus in Chromium
         run: node tests/reduced-motion.chromium.mjs
       - name: Validate LocalTest launcher syntax

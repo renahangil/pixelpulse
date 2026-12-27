@@ -244,3 +244,27 @@ remains unverified. Original PP-171 dates unchanged. One physical reference
 device: test app restart, hot-plug, rescan, revocation, then one OS restart;
 different identity and changed COM simulated. Pending full CI and physical
 retest. No claim of arbitrary hardware compatibility.
+
+## External Displays — F3.13.1 telemetry contract
+
+Owner accepted F3.12 on 2026-12-27: CI #59 passed all six checks;
+12 practical criteria confirmed on the sole CIY1 reference device, including
+Always use across Windows restart, Use once, Not now/Rescan, Forget device,
+locales and COM3 release. Different physical hardware remains untested.
+
+F3.13.1 defines [PP1 telemetry extension v1](../protocol/v1/TELEMETRY.md):
+separate explicit metric-sharing authorization beyond pairing, correlated
+readiness negotiation, four cache-only percentage readings (CPU/RAM/GPU/disk),
+nullable fixed-point values, bounded messages, sequence, pause/stale states
+and expiration. No runtime, UI, firmware, new dependency, actual metrics or
+serial operations. Nine local Node test groups passed (six synthetic vectors,
+invalid framing/version/ranges, consent, expiry, sequence, maximum sample 249
+bytes with LF). The six existing CI jobs remain the integration gate; physical
+streaming and resource validation are future gates, not measured here.
+
+PP-174 is in execution for contract and later firmware work; PP-172 and PP-167
+remain in progress. Preserve the original V0.17 schedule and planned dates.
+F3.13.2 requires owner approval after F3.13.1; implement coherent cache
+measurement age and pause metadata, bounded host sender and separate consent
+without a second collector. Target firmware and display rendering need their
+own validation and approval; no firmware write, merge or release authorized.
