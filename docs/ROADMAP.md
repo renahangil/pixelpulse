@@ -268,3 +268,24 @@ F3.13.2 requires owner approval after F3.13.1; implement coherent cache
 measurement age and pause metadata, bounded host sender and separate consent
 without a second collector. Target firmware and display rendering need their
 own validation and approval; no firmware write, merge or release authorized.
+
+## F3.13.1.A — Remove unused opener dependency
+
+CI #60 passed Windows (21 accessibility, 9 telemetry, 49 Rust), CodeQL
+and npm; full RustSec audit failed on RUSTSEC-2026-0724 (zbus 5.19.0,
+fixed >=6.9.0). Cargo.lock was unchanged by the telemetry contract.
+Owner approved scoped remediation on 2026-12-27. Default-branch search and
+feature PR diff review found no functional use of the opener plugin;
+remove its Rust and npm declarations, registration and capability permission.
+No forced major update, no added dependency or advisory exemption.
+The lockfile candidate prunes 41 unreachable packages (474 -> 433), preserving
+versions/checksums of retained packages. npm lock removes the plugin only.
+Local Cargo offline resolution could not access the exact locked serde
+version; full CI must validate --locked graphs on Windows and Linux, Windows
+build/tests, firmware build-only and the unmodified full RustSec audit.
+Ubuntu runtime support remains a separately gated future port; removal of
+this unused plugin does not implement it. Preserve V0.17 planned dates.
+After authorized 1.2.0.0 release, archive the final single-collector/cache
+architecture and editable diagram, with actual release tag, platform/serial
+flows, performance and limitations, as project knowledge. F3.13.2 remains
+blocked until all six checks and owner approval.

@@ -171,6 +171,20 @@ jobs:
           cargo metadata --locked --format-version 1 --filter-platform x86_64-pc-windows-msvc > "$RUNNER_TEMP/pixelpulse-metadata.json"
           jq -e '[.packages[] | select(.name == "cookie")] | length == 1 and (.[0].license | length > 0)' "$RUNNER_TEMP/pixelpulse-metadata.json"
           jq -r '.packages[] | select(.name == "cookie" or .name == "syn") | [.name, .version, .license] | @tsv' "$RUNNER_TEMP/pixelpulse-metadata.json"
+      - name: Verify locked Windows and Linux dependency graphs
+        working-directory: src-tauri
+        shell: bash
+        run: |
+          set -euo pipefail
+          for target in x86_64-pc-windows-msvc x86_64-unknown-linux-gnu; do
+            tree="$RUNNER_TEMP/pixelpulse-$target-tree.txt"
+            cargo tree --locked --target "$target" --prefix none > "$tree"
+            if grep -E '^(tauri-plugin-opener|zbus|zbus_names|zvariant|zvariant_derive) v' "$tree"; then
+              echo "Unexpected removed opener dependency for $target" >&2
+              exit 1
+            fi
+            echo "Locked dependency graph verified for $target: opener chain absent"
+          done
       - name: Install pinned RustSec auditor
         run: cargo install cargo-audit --version 0.23.0 --locked
       - name: Audit lockfile against RustSec

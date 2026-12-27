@@ -37,3 +37,22 @@ Dry-run evidence: Cargo rejected zbus 6.0.0 (tauri-plugin-opener 2.7.3 requires 
 - Reconcile licenses and notices with the resolved packages in PP-186/PP-185; no new package added. Obtain owner acceptance of residual risks before version promotion.
 
 References: https://github.com/taiki-e/pin-project-lite/blob/main/CHANGELOG.md ; https://github.com/serde-rs/serde/releases ; https://rustsec.org/advisories/RUSTSEC-2026-0543.html ; https://rustsec.org/advisories/RUSTSEC-2024-0370.html ; https://rustsec.org/advisories/RUSTSEC-2026-0370.html ; https://rustsec.org/advisories/RUSTSEC-2026-0371.html ; https://rustsec.org/advisories/RUSTSEC-2026-0372.html ; https://rustsec.org/advisories/RUSTSEC-2024-0429.html ; https://github.com/tauri-apps/tauri/issues/12048
+
+## F3.13.1.A — 2026-12-27 follow-up (pending final CI)
+
+CI #60 detected RUSTSEC-2026-0724, zbus 5.19.0 (patched >=6.9.0), in the
+unchanged lockfile. The only parent is tauri-plugin-opener 2.7.3, whose
+Linux/BSD target dependency requires zbus ^5.9. The plugin is registered but
+no opener command, frontend import or functional call was found in main code
+search or the feature PR diff. Remove the unused plugin and its frontend
+package/capability rather than forcing an incompatible upgrade. The candidate
+prunes the 41 unreachable lock packages, including zbus, zbus_names, zvariant
+and zvariant_derive, without changing any retained version or checksum.
+The three unmaintained advisories associated with those removed packages are
+expected to disappear (six warnings -> three); verify with full RustSec CI.
+The original matrix above is historical; chrono, proc-macro-error and glib
+remain tracked, with the GTK stack and actual Ubuntu build/runtime validation
+still future gates. No advisory suppression or Linux release claim. The
+locked Windows/Linux graph checks added to CI must confirm resolution and
+absence of the removed chain; local Cargo offline validation was blocked by
+missing exact serde 1.0.230. No schedule change.
