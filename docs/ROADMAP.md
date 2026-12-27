@@ -278,10 +278,14 @@ Owner approved scoped remediation on 2026-12-27. Default-branch search and
 feature PR diff review found no functional use of the opener plugin;
 remove its Rust and npm declarations, registration and capability permission.
 No forced major update, no added dependency or advisory exemption.
-The lockfile candidate prunes 41 unreachable packages (474 -> 433), preserving
-versions/checksums of retained packages. npm lock removes the plugin only.
+The lockfile candidate prunes 42 packages (474 -> 432), preserving versions/checksums of retained
+packages; CI #61 exposed a lock reconciliation requirement. Diagnostic CI #62
+resolved one further unused tracing-attributes feature/package. The reconstructed
+lockfile SHA-256 exactly matches Cargo's output:
+77e62460f11a39d36d0f198bc2ce204559a1ca3d38e1b7113fc4ee304a182605.
+The temporary diagnostic step is removed; all normal locked gates remain. npm lock removes the plugin only.
 Local Cargo offline resolution could not access the exact locked serde
-version; full CI must validate --locked graphs on Windows and Linux, Windows
+version; final CI must validate --locked graphs on Windows and Linux, Windows
 build/tests, firmware build-only and the unmodified full RustSec audit.
 Ubuntu runtime support remains a separately gated future port; removal of
 this unused plugin does not implement it. Preserve V0.17 planned dates.

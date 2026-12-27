@@ -46,8 +46,12 @@ Linux/BSD target dependency requires zbus ^5.9. The plugin is registered but
 no opener command, frontend import or functional call was found in main code
 search or the feature PR diff. Remove the unused plugin and its frontend
 package/capability rather than forcing an incompatible upgrade. The candidate
-prunes the 41 unreachable lock packages, including zbus, zbus_names, zvariant
-and zvariant_derive, without changing any retained version or checksum.
+prunes 42 lock packages, including zbus, zbus_names, zvariant and
+zvariant_derive, without changing any retained version or checksum. CI #61
+reported lock reconciliation; Cargo diagnostic CI #62 removed the final
+unused tracing-attributes feature/package. Reconstructed lock SHA-256 matches
+Cargo's output: 77e62460f11a39d36d0f198bc2ce204559a1ca3d38e1b7113fc4ee304a182605.
+Remove the temporary diagnostic step and retain the full locked CI gate.
 The three unmaintained advisories associated with those removed packages are
 expected to disappear (six warnings -> three); verify with full RustSec CI.
 The original matrix above is historical; chrono, proc-macro-error and glib

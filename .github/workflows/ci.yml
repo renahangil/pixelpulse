@@ -162,19 +162,6 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
-      - name: Diagnose exact Cargo lock reconciliation (temporary)
-        working-directory: src-tauri
-        shell: bash
-        run: |
-          set -euo pipefail
-          cp Cargo.lock "$RUNNER_TEMP/pixelpulse-lock-before"
-          cargo tree --target x86_64-pc-windows-msvc --prefix none > "$RUNNER_TEMP/pixelpulse-resolved-tree.txt"
-          sha256sum Cargo.lock
-          diff -u "$RUNNER_TEMP/pixelpulse-lock-before" Cargo.lock || true
-          if ! cmp -s "$RUNNER_TEMP/pixelpulse-lock-before" Cargo.lock; then
-            echo 'Resolver delta is diagnostic only; lockfile must be committed before approval.' >&2
-            exit 1
-          fi
       - name: Inspect resolved cookie and licenses for Windows
         working-directory: src-tauri
         shell: bash
