@@ -33,6 +33,16 @@ class CandidateTests(unittest.TestCase):
         self.stage()
         self.assertEqual(self.verify()["source_sha"], "a" * 40)
 
+    def test_telemetry(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            candidate.stage(self.build, self.out, "b" * 40, "a" * 40, "123", "1", "ciy1-telemetry")
+        meta = self.verify()
+        self.assertEqual(meta["target"], "ciy1-telemetry")
+        self.assertEqual(meta["purpose"], "telemetry-receiver-only; no upload")
+        meta["purpose"] = "verification-only; no upload"
+        with self.assertRaises(ValueError):
+            candidate.check_metadata(meta)
+
     def test_corrupt(self):
         self.stage()
         (self.out / "firmware.bin").write_bytes(b"changed")

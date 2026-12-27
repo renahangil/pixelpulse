@@ -320,3 +320,7 @@ Physical telemetry, native exclusive-worker integration, revocation/hot-plug
 coordination, localized consent UI, receiver and display rendering require
 subsequent approved gates. No performance or Ubuntu runtime claim; preserve
 existing verified-only behavior. F3.13.3 not started.
+
+### F3.13.3 — receiver build-only gate
+
+F3.13.2 approved (CI #64, 6 checks). Implement isolated PP1 receiver and bounded UART adapter; build both CIY1 targets and compare static RAM/Flash, preserve firmware verification flow. Acceptance: portable tests, six CI checks, candidate integrity and physical flash gate separately approved. No LCD activation, no native host worker integration, no firmware write. Original schedule unchanged.

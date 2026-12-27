@@ -11,32 +11,18 @@ struct Reply { char bytes[max_frame + 2]{}; std::size_t size = 0; };
 
 // Only the v1 verification grammar is accepted. No heap, general JSON
 // dependency, GPIO access, reset, logging or unsolicited output.
-class VerificationResponder {
+class VerificationIdentity {
  public:
-  VerificationResponder(const char* device_id, const char* firmware,
+  VerificationIdentity(const char* device_id, const char* firmware,
                         bool touch = false, bool brightness = false)
     : touch_(touch), brightness_(brightness) {
     valid_ = copy_token(device_id, id_, sizeof id_) &&
              copy_token(firmware, firmware_, sizeof firmware_);
   }
 
-  bool feed(std::uint8_t byte, Reply& reply) {
+  bool respond(const char* line, std::size_t len, Reply& reply, char* nonce) {
     reply.size = 0;
-    if (byte != '\n') {
-      if (!discard_) {
-        if (size_ == max_frame) discard_ = true;
-        else line_[size_++] = static_cast<char>(byte);
-      }
-      return false;
-    }
-    const bool usable = valid_ && !discard_;
-    std::size_t len = size_;
-    size_ = 0;
-    discard_ = false;
-    if (!usable) return false;
-    if (len && line_[len - 1] == '\r') --len;
-    char nonce[33]{};
-    if (!decode(line_, len, nonce)) return false;
+    if (!valid_ || !decode(line, len, nonce)) return false;
     const int n = std::snprintf(reply.bytes, sizeof reply.bytes,
       "PP1 {\"type\":\"hello_ack\",\"version\":1,\"nonce\":\"%s\","
       "\"board\":\"esp32-4848s040c-ciy1\",\"device_id\":\"%s\","
@@ -106,10 +92,39 @@ class VerificationResponder {
     return c.p == c.end;
   }
 
-  char line_[max_frame]{};
   char id_[65]{};
   char firmware_[33]{};
+  bool valid_ = false, touch_, brightness_;
+};
+
+// Verification-only wrapper retains the original bounded streaming grammar.
+class VerificationResponder {
+ public:
+  VerificationResponder(const char* id, const char* firmware,
+                        bool touch = false, bool brightness = false)
+    : identity_(id, firmware, touch, brightness) {}
+  bool feed(std::uint8_t byte, Reply& reply) {
+    reply.size = 0;
+    if (byte != '\n') {
+      if (!discard_) {
+        if (size_ == max_frame) discard_ = true;
+        else line_[size_++] = static_cast<char>(byte);
+      }
+      return false;
+    }
+    const bool usable = !discard_;
+    std::size_t len = size_;
+    size_ = 0;
+    discard_ = false;
+    if (!usable) return false;
+    if (len && line_[len - 1] == '\r') --len;
+    char nonce[33]{};
+    return identity_.respond(line_, len, reply, nonce);
+  }
+ private:
+  VerificationIdentity identity_;
+  char line_[max_frame]{};
   std::size_t size_ = 0;
-  bool discard_ = false, valid_ = false, touch_, brightness_;
+  bool discard_ = false;
 };
 } // namespace pixelpulse

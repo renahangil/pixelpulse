@@ -86,3 +86,7 @@ The dependency-free Node reference and synthetic fixtures are executable
 specification tests only; not included in the production binary. Future Rust
 and firmware implementations must independently pass these vectors and
 physical checks before activation. No claim of universal compatibility.
+
+### Firmware implementation gate (F3.13.3)
+
+CIY1 telemetry receiver implements the canonical frames in an isolated build-only target, with bounded storage and fail-closed state. Portable tests and CI builds precede any physical write. Host transport integration, display rendering and live hardware validation remain separate gates.

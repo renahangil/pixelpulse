@@ -2,13 +2,20 @@
 #include <Arduino.h>
 #include <mbedtls/sha256.h>
 #include "pp_serial_adapter.hpp"
+#ifdef PIXELPULSE_CIY1_TELEMETRY
+#include "pp_telemetry_adapter.hpp"
+#endif
 
 #if !defined(PIXELPULSE_CIY1_VERIFICATION) || !defined(CONFIG_IDF_TARGET_ESP32S3) || ARDUINO_USB_CDC_ON_BOOT
 #error "Verification firmware requires the CIY1 ESP32-S3 UART0 profile."
 #endif
 
 namespace {
+#ifdef PIXELPULSE_CIY1_TELEMETRY
+constexpr char version[] = "0.2.0-telemetry";
+#else
 constexpr char version[] = "0.1.0-verify";
+#endif
 constexpr unsigned long baud = 115200;
 constexpr std::size_t rx_buffer = 1024;
 constexpr std::size_t tx_buffer = 512;
@@ -49,8 +56,13 @@ void setup() {
 
 void loop() {
   if (ready) {
+#ifdef PIXELPULSE_CIY1_TELEMETRY
+    static pixelpulse::TelemetrySerialAdapter adapter(device_id, version);
+    adapter.poll(Serial, static_cast<std::uint32_t>(millis()));
+#else
     static pixelpulse::SerialAdapter adapter(device_id, version);
     adapter.poll(Serial);
+#endif
   }
   // Cooperative sleep; physical latency and resource usage are future tests.
   delay(1);

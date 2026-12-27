@@ -80,3 +80,7 @@ See [F3.10 preparation gate](../../docs/architecture/EXTERNAL-DISPLAYS-F3.10.md)
 The images include bootloader and partitions for comparison purposes;
 do not assume they should all be written. No upload steps are provided
 until the existing partition layout, exact device and recovery are verified.
+
+## F3.13.3 — telemetry receiver (build-only)
+
+The separate `ciy1-telemetry` environment builds firmware `0.2.0-telemetry`; `ciy1-verification` remains available. Receiver and bounded serial adapter are independent of LCD/touch/backlight and accept the PP1 contract, with nonce negotiation, strictly increasing sequences, expiry, stop and fail-closed handling. No display rendering, metrics collection or firmware upload is introduced. CI builds both targets, reports static RAM and flash, and archives SHA-256-verified candidates. A physical test requires separate authorization, exact application range and rollback verification from the existing full backup. Pairing with a different firmware version requires fresh verification. No live UART or dynamic memory measurement is claimed.

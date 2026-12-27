@@ -57,3 +57,7 @@ Generated dependencies, test captures, binaries and package staging are excluded
 | `docs/img/pixelpulse-banner.svg` | README artwork based on the original PixelPulse mark. |
 
 sysinfo is MIT. window-vibrancy, nvml-wrapper and windows are available under MIT or Apache-2.0. The embedded font retains its separate OFL notice. Confirm licenses for newly introduced dependencies and preserve required notices.
+
+### Firmware telemetry receiver (F3.13.3)
+
+`firmware/esp32/include/pp_telemetry.hpp`: fixed-capacity protocol receiver and state. `pp_telemetry_adapter.hpp`: bounded UART polling, separate from Arduino entrypoint and verification-only adapter. `tests/telemetry_test.cpp`: portable receiver/adapter contracts. `ciy1-telemetry`: independent build-only target; no display driver initialization.

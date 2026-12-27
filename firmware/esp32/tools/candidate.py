@@ -12,6 +12,8 @@ IMAGES = ("firmware.bin", "bootloader.bin", "partitions.bin")
 METADATA = "build.json"
 MANIFEST = "SHA256SUMS"
 TARGET = "ciy1-verification"
+PURPOSES = {TARGET: "verification-only; no upload",
+            "ciy1-telemetry": "telemetry-receiver-only; no upload"}
 
 
 def digest(path):
@@ -28,12 +30,14 @@ def check_metadata(meta):
     for key in ("run_id", "run_attempt"):
         if not re.fullmatch(r"[1-9][0-9]*", meta.get(key, "")):
             raise ValueError(f"Invalid {key}")
-    if meta.get("target") != TARGET or meta.get("purpose") != "verification-only; no upload":
+    if meta.get("target") not in PURPOSES or meta.get("purpose") != PURPOSES[meta["target"]]:
         raise ValueError("Unexpected candidate target or purpose")
 
 
-def stage(build_dir, destination, checkout_sha, source_sha, run_id, run_attempt):
-    meta = {"schema": 1, "target": TARGET, "purpose": "verification-only; no upload",
+def stage(build_dir, destination, checkout_sha, source_sha, run_id, run_attempt, target=TARGET):
+    if target not in PURPOSES:
+        raise ValueError("Unexpected candidate target")
+    meta = {"schema": 1, "target": target, "purpose": PURPOSES[target],
             "checkout_sha": checkout_sha, "source_sha": source_sha,
             "run_id": run_id, "run_attempt": run_attempt,
             "platformio_core": "6.2.0", "platform": "espressif32@6.9.0"}
@@ -68,7 +72,7 @@ def verify(destination):
                "sha256": digest(destination / name)} for name in IMAGES
     }:
         raise ValueError("Candidate metadata mismatch")
-    print(f"Verified {TARGET} candidate; source {meta['source_sha']}; run {meta['run_id']}")
+    print(f"Verified {meta['target']} candidate; source {meta['source_sha']}; run {meta['run_id']}")
     print(manifest, end="")
     return meta
 
@@ -81,11 +85,12 @@ def main():
     make.add_argument("destination", type=Path)
     for field in ("checkout-sha", "source-sha", "run-id", "run-attempt"):
         make.add_argument(f"--{field}", required=True)
+    make.add_argument("--target", choices=PURPOSES, default=TARGET)
     check = sub.add_parser("verify")
     check.add_argument("destination", type=Path)
     a = parser.parse_args()
     if a.command == "stage":
-        stage(a.build_dir, a.destination, a.checkout_sha, a.source_sha, a.run_id, a.run_attempt)
+        stage(a.build_dir, a.destination, a.checkout_sha, a.source_sha, a.run_id, a.run_attempt, a.target)
     else:
         verify(a.destination)
 
