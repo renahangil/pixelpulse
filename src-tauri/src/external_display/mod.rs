@@ -6,6 +6,7 @@ pub use pairing::RememberedDisplay;
 use pairing::{Decision, Pairing, PairingView};
 pub mod protocol;
 pub mod session;
+pub mod telemetry;
 pub use discovery::{Candidate, Snapshot};
 #[cfg(windows)]
 mod native_serial;

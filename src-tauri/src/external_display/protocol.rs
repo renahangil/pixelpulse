@@ -10,6 +10,9 @@ pub const BOARD: &str = "esp32-4848s040c-ciy1";
 pub struct Nonce(String);
 
 impl Nonce {
+    pub(super) fn as_str(&self) -> &str {
+        &self.0
+    }
     /// The real caller must supply a fresh OS-random 128-bit challenge for each attempt.
     /// This correlates messages; it is not authentication.
     pub fn parse(value: &str) -> Result<Self, ProtocolError> {

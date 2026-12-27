@@ -94,7 +94,7 @@ impl Sampler {
                     let preferences = settings.preferences();
                     match collector.collect_for_ui(&preferences.volumes) {
                         Ok(snapshot) => {
-                            if let Err(error) = worker_state.store(&snapshot) {
+                            if let Err(error) = worker_state.store_at(&snapshot, started) {
                                 eprintln!("[amostragem] {error}");
                                 break;
                             }

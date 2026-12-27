@@ -293,3 +293,30 @@ After authorized 1.2.0.0 release, archive the final single-collector/cache
 architecture and editable diagram, with actual release tag, platform/serial
 flows, performance and limitations, as project knowledge. F3.13.2 remains
 blocked until all six checks and owner approval.
+
+## F3.13.2 — Host telemetry engine and timestamped cache
+
+Owner accepted F3.13.1 / F3.13.1.A and the three residual RustSec warnings
+on 2026-12-27: CI #63 success (six checks, 21 accessibility, 9 Node telemetry
+contracts, 49 Rust tests; 432 dependencies, three allowed warnings and no
+blocking vulnerability). Preserve the original V0.17 schedule.
+
+Retain monotonic collection-start time alongside the cache snapshot, with
+pause state and frozen sample under the existing lock. Read only the four
+approved percentages; never request extra sensor sampling or change hidden
+sampling suspension. Host-side Rust telemetry engine uses separate single-use
+in-memory consent bound to paired locator/record and discovery revision,
+fresh hello correlation and matching identity, canonical telemetry_ready,
+bounded RX and I/O deadlines, latest-only cadence (2/5 s), saturating age,
+nullable values, sequence and close-on-error/stop. Shared six wire vectors
+match Rust byte-for-byte. Isolated harness: 30 tests passed (10 added, including
+cache coherence); lint passed with harness-only dead-code allowance because
+Tauri discovery and sampler are not linked there. Full locked CI is required.
+
+The engine is transport-independent, not wired to a production serial worker
+or exposed by IPC/Settings in this phase. No additional native port opening,
+no actual metric transmission, no display activation, no firmware change.
+Physical telemetry, native exclusive-worker integration, revocation/hot-plug
+coordination, localized consent UI, receiver and display rendering require
+subsequent approved gates. No performance or Ubuntu runtime claim; preserve
+existing verified-only behavior. F3.13.3 not started.

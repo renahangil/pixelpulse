@@ -1,8 +1,9 @@
 # PP1 telemetry extension — v1 (F3.13.1)
 
-Status: contract and synthetic reference validation only. No production sender,
-receiver, port opening, firmware update, display rendering or activation is
-implemented here. Existing verification and pairing remain unchanged.
+Status: F3.13.2 adds a transport-independent Rust host engine and coherent
+timestamped cache source, tested with synthetic transports and shared vectors.
+No production serial worker or IPC activation, receiver, firmware update or
+rendering yet. Existing verification and pairing remain unchanged.
 
 ## Transport and consent
 
@@ -56,7 +57,7 @@ data in samples. No additions without a versioned contract change.
 seq is uint32 1..4294967295, strictly increasing within the session (gaps
 permitted); reject duplicates/reordering; renegotiate before wrap.
 sample_age_ms measures age from the actual monotonic collection time, not
-serialization or cache revision. Future runtime must attach that timestamp and
+serialization or cache revision. The host cache attaches the conservative collection-start timestamp and
 coherent pause state to the cached snapshot; no new collector is allowed.
 
 - live: at least one non-null metric; age integer 0..9999.

@@ -44,7 +44,7 @@ impl RememberedDisplay {
             && self.capabilities.height == 480
     }
 
-    fn target<'a>(&self, snapshot: &'a Snapshot) -> Option<&'a Candidate> {
+    pub(super) fn target<'a>(&self, snapshot: &'a Snapshot) -> Option<&'a Candidate> {
         if !self.valid() || !snapshot.ready || !snapshot.available {
             return None;
         }
@@ -56,7 +56,7 @@ impl RememberedDisplay {
         matches.next().is_none().then_some(candidate)
     }
 
-    fn matches(&self, display: &VerifiedDisplay) -> bool {
+    pub(super) fn matches(&self, display: &VerifiedDisplay) -> bool {
         self.device_id == display.device_id
             && self.firmware == display.firmware
             && self.capabilities == display.capabilities
