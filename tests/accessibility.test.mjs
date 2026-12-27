@@ -274,3 +274,20 @@ test("verification guidance is visible, focusable via button description and blo
   assert.match(styles, /#external-display-verify\[aria-disabled="true"\]/);
   assert.match(styles, /#external-display-hint \{[^}]+color: var\(--text-primary\)/);
 });
+
+test("pairing is a separate explicit decision and does not send telemetry or firmware", () => {
+  const view = read("src/ui/external-display.ts");
+  const native = read("src-tauri/src/external_display/mod.rs");
+  const policy = read("src-tauri/src/external_display/pairing.rs");
+  assert.match(view, /invoke\("set_external_pairing", \{ receipt, decision \}\)/);
+  assert.match(view, /invoke\("forget_external_pairing"\)/);
+  assert.match(native, /pairing\.offer\(&snapshot, revision, &interface_id, display\)/);
+  assert.match(policy, /Decision::NotNow/);
+  assert.match(policy, /p\.revision == snapshot\.revision/);
+  assert.match(policy, /c\.interface_id == self\.interface_id/);
+  assert.match(policy, /self\.device_id == display\.device_id/);
+  assert.doesNotMatch(view, /setInterval|flash_firmware|activate_display/);
+  for (const locale of Object.values(catalog)) {
+    for (const key of ["displayAlwaysUse","displayUseOnce","displayNotNow","displayForget","displayPairingOffline","displayPairingAvailable","displayPairingUnverified"]) assert.ok(locale[key]);
+  }
+});

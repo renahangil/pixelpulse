@@ -157,3 +157,5 @@ nav button { flex-shrink: 0; overflow-wrap: anywhere; }
 @media (forced-colors: active) {
   #external-display-verify[aria-disabled="true"] { opacity: 1; color: GrayText; border-color: GrayText; }
 }
+
+.external-display-pairing-actions { display: flex; flex-wrap: wrap; gap: 8px; }

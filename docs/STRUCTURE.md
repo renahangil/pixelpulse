@@ -42,6 +42,7 @@ Generated dependencies, test captures, binaries and package staging are excluded
 | `src-tauri/src/collectors/gpu.rs` | DXCore inventory, adapter selection, NVML and PDH readings. |
 | `firmware/esp32/` | CIY1 verification responder, bounded UART adapter, native tests and isolated PlatformIO build-only firmware and candidate integrity tooling; separate from the Store package. |
 | `protocol/v1/` | Shared serial wire protocol and synthetic interoperability fixtures. |
+| `src-tauri/src/external_display/pairing.rs` | Local single-device pairing policy, revision-bound receipts, identity comparison and revocation. |
 | `src-tauri/src/ai/` | Placeholder for a future local usage collector. |
 | `src-tauri/examples/coletor_cli.rs` | Standalone sample and process resource diagnostic. |
 | `src-tauri/icons/` | Master SVG and generated PNG, ICO and ICNS assets used by Tauri and MSIX. |

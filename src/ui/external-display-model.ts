@@ -1,9 +1,19 @@
 export interface Candidate { interface_id: string; port_name: string | null }
+export type PairingDecision = "always-use" | "use-once" | "not-now";
+export interface PairingView {
+  mode: "none" | "always-use" | "use-once";
+  status: "none" | "offline" | "checking" | "available" | "unverified";
+  pending_receipt: number | null;
+  pending_port: string | null;
+  port: string | null;
+}
+
 export interface DiscoverySnapshot {
   revision: number;
   ready: boolean;
   available: boolean;
   candidates: Candidate[];
+  pairing?: PairingView;
 }
 
 // Only display validated port labels; interface identifiers remain internal.

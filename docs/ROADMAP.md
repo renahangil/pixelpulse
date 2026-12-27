@@ -226,3 +226,21 @@ firmware identifier is not cryptographic authentication. Persisted approval
 does not authorize firmware writes or metric sharing. Validate restart,
 changed COM, rejected/unrecognized device and revoked approval before
 streaming or activation. Original dates remain unchanged.
+
+## External Displays — F3.12 pairing policy
+
+F3.11.A accepted on 2026-12-27: CI #58 passed all six jobs (20 frontend
+contracts, 45 Rust tests). Owner confirmed ten practical criteria on COM3,
+four locales, hot-plug and released port using pyserial. F3.12 adds one
+local pairing policy: Always use persists a bounded protocol identity and
+local OS interface locator in the isolated settings profile; Use once is
+session-only, and Not now dismisses the receipt without hiding the candidate.
+Forget device revokes the policy. Revalidation is event-driven, one attempt
+for the remembered locator only, with no idle polling, metrics, display
+activation, or firmware write. COM is a label, not identity. A changed
+interface path must be manually verified and paired; firmware metadata and
+device ID are self-reported, not cryptographic authentication. A mismatch
+remains unverified. Original PP-171 dates unchanged. One physical reference
+device: test app restart, hot-plug, rescan, revocation, then one OS restart;
+different identity and changed COM simulated. Pending full CI and physical
+retest. No claim of arbitrary hardware compatibility.

@@ -1,5 +1,9 @@
 //! External display discovery and transport-independent verification.
 mod discovery;
+mod pairing;
+use crate::settings::Settings;
+pub use pairing::RememberedDisplay;
+use pairing::{Decision, Pairing, PairingView};
 pub mod protocol;
 pub mod session;
 pub use discovery::{Candidate, Snapshot};
@@ -24,15 +28,16 @@ use std::{
     },
     thread::{self, JoinHandle},
 };
-use tauri::{AppHandle, Emitter, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 pub struct Discovery {
     snapshot: Arc<Mutex<Snapshot>>,
+    pairing: Arc<Mutex<Pairing>>,
     wake: SyncSender<()>,
     stop: Arc<AtomicBool>,
     worker: Mutex<Option<JoinHandle<()>>>,
     #[cfg(windows)]
-    verification: Mutex<verification_worker::VerificationWorker>,
+    verification: Arc<Mutex<verification_worker::VerificationWorker>>,
 }
 
 impl Discovery {
@@ -40,6 +45,16 @@ impl Discovery {
         let snapshot = Arc::new(Mutex::new(Snapshot::default()));
         let stop = Arc::new(AtomicBool::new(false));
         let (wake, receiver) = mpsc::sync_channel(1);
+        let pairing = Arc::new(Mutex::new(Pairing::new(
+            app.state::<Settings>().preferences().display_pairing,
+        )));
+        let paired = pairing.clone();
+        #[cfg(windows)]
+        let verification = Arc::new(Mutex::new(
+            verification_worker::VerificationWorker::default(),
+        ));
+        #[cfg(windows)]
+        let verifier = verification.clone();
         let shared = snapshot.clone();
         let stopping = stop.clone();
         #[cfg(windows)]
@@ -65,20 +80,66 @@ impl Discovery {
                     };
                     #[cfg(not(windows))]
                     let mut next = Snapshot::unavailable(false);
-                    let changed = if let Ok(mut current) = shared.lock() {
-                        // Re-enumeration invalidates one-shot consent even if
-                        // the OS reports exactly the same candidate metadata.
-                        next.revision = current.revision.saturating_add(1);
-                        *current = next;
-                        true
-                    } else {
-                        false
-                    };
+                    let (changed, target) =
+                        if let (Ok(mut current), Ok(mut policy)) = (shared.lock(), paired.lock()) {
+                            // Re-enumeration invalidates one-shot consent even if
+                            // the OS reports exactly the same candidate metadata.
+                            next.revision = current.revision.saturating_add(1);
+                            let target = policy.on_scan(&next);
+                            *current = next;
+                            (true, target)
+                        } else {
+                            (false, None)
+                        };
                     if changed {
                         let _ = app.emit_to("settings", "external-displays-changed", ());
                     }
-                    // Sleep until hot-plug, manual rescan or shutdown. No timer or I/O.
-                    if receiver.recv().is_err() {
+                    // Revalidate only a previously approved local locator, never all USB candidates.
+                    #[cfg(windows)]
+                    if let Some((epoch, candidate)) = target {
+                        let revision = shared.lock().ok().map(|s| s.revision);
+                        let mut verified = None;
+                        if let (Some(revision), Ok(mut worker)) = (revision, verifier.try_lock()) {
+                            let approved = paired
+                                .lock()
+                                .ok()
+                                .is_some_and(|policy| policy.revalidation_current(epoch));
+                            let started = approved
+                                && worker
+                                    .start(shared.clone(), revision, &candidate.interface_id, true)
+                                    .is_ok();
+                            if started {
+                                while !stopping.load(Ordering::Acquire) {
+                                    let outcome = {
+                                        let current = shared.lock().ok();
+                                        worker.poll(current.as_deref())
+                                    };
+                                    match outcome {
+                                        VerificationStatus::Pending => {
+                                            thread::sleep(std::time::Duration::from_millis(75))
+                                        }
+                                        VerificationStatus::Finished(Ok(display)) => {
+                                            verified = Some(display);
+                                            break;
+                                        }
+                                        _ => break,
+                                    }
+                                }
+                            }
+                        }
+                        // A notification received during I/O invalidates this result.
+                        if receiver.try_recv().is_ok() {
+                            continue;
+                        }
+                        if let Ok(mut policy) = paired.lock() {
+                            policy.finish_revalidation(epoch, verified.as_ref());
+                        }
+                        let _ = app.emit_to("settings", "external-displays-changed", ());
+                    }
+                    #[cfg(not(windows))]
+                    let _ = target;
+                    // Sleep until hot-plug, manual rescan or shutdown. No idle polling.
+                    if stopping.load(Ordering::Acquire) || receiver.recv().is_err() {
                         break;
                     }
                 }
@@ -92,11 +153,12 @@ impl Discovery {
         }
         Self {
             snapshot,
+            pairing,
             wake,
             stop,
             worker: Mutex::new(worker),
             #[cfg(windows)]
-            verification: Mutex::new(verification_worker::VerificationWorker::default()),
+            verification,
         }
     }
 
@@ -108,15 +170,17 @@ impl Discovery {
         interface_id: &str,
         explicitly_approved: bool,
     ) -> Result<(), StartError> {
-        self.verification
-            .lock()
-            .map_err(|_| StartError::Unavailable)?
-            .start(
-                self.snapshot.clone(),
-                revision,
-                interface_id,
-                explicitly_approved,
-            )
+        let mut worker = self.verification.try_lock().map_err(|_| StartError::Busy)?;
+        worker.start(
+            self.snapshot.clone(),
+            revision,
+            interface_id,
+            explicitly_approved,
+        )?;
+        if let Ok(mut pairing) = self.pairing.lock() {
+            pairing.clear_pending();
+        }
+        Ok(())
     }
 
     #[cfg(windows)]
@@ -136,12 +200,12 @@ impl Discovery {
     }
 
     pub fn stop(&self) {
+        self.stop.store(true, Ordering::Release);
+        let _ = self.wake.try_send(());
         #[cfg(windows)]
         if let Ok(mut worker) = self.verification.lock() {
             worker.shutdown();
         }
-        self.stop.store(true, Ordering::Release);
-        let _ = self.wake.try_send(());
         if let Ok(mut worker) = self.worker.lock()
             && let Some(join) = worker.take()
         {
@@ -150,19 +214,69 @@ impl Discovery {
     }
 }
 
+#[derive(serde::Serialize)]
+pub struct DisplayView {
+    #[serde(flatten)]
+    snapshot: Snapshot,
+    pairing: PairingView,
+}
+
 #[tauri::command]
 pub fn get_external_displays(
     state: State<'_, Discovery>,
     window: WebviewWindow,
-) -> Result<Snapshot, String> {
+) -> Result<DisplayView, String> {
     if window.label() != "settings" {
         return Err("Settings window required".into());
     }
-    state
-        .snapshot
-        .lock()
-        .map(|s| s.clone())
-        .map_err(|_| "Discovery unavailable".into())
+    let snapshot = state.snapshot.lock().map_err(|_| "Discovery unavailable")?;
+    let pairing = state.pairing.lock().map_err(|_| "Pairing unavailable")?;
+    Ok(DisplayView {
+        pairing: pairing.view(&snapshot),
+        snapshot: snapshot.clone(),
+    })
+}
+
+#[tauri::command]
+pub fn set_external_pairing(
+    app: AppHandle,
+    window: WebviewWindow,
+    receipt: u64,
+    decision: Decision,
+) -> Result<(), String> {
+    if window.label() != "settings" {
+        return Err("Settings window required".into());
+    }
+    let state = app.state::<Discovery>();
+    let snapshot = state.snapshot.lock().map_err(|_| "Discovery unavailable")?;
+    let mut pairing = state.pairing.lock().map_err(|_| "Pairing unavailable")?;
+    pairing.decide(&snapshot, receipt, decision, |value| {
+        app.state::<Settings>()
+            .update(|prefs| {
+                prefs.display_pairing = value;
+                Ok(())
+            })
+            .map(|_| ())
+    })?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn forget_external_pairing(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
+    if window.label() != "settings" {
+        return Err("Settings window required".into());
+    }
+    let state = app.state::<Discovery>();
+    let mut pairing = state.pairing.lock().map_err(|_| "Pairing unavailable")?;
+    pairing.forget(|value| {
+        app.state::<Settings>()
+            .update(|prefs| {
+                prefs.display_pairing = value;
+                Ok(())
+            })
+            .map(|_| ())
+    })?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -199,7 +313,6 @@ pub async fn verify_external_display(
     {
         use session::{TransportError, VerifyError};
         use std::time::Duration;
-        use tauri::Manager;
         tauri::async_runtime::spawn_blocking(move || {
             let state = app.state::<Discovery>();
             match state.request_verification(revision, &interface_id, explicitly_approved) {
@@ -217,7 +330,15 @@ pub async fn verify_external_display(
                 }
                 match state.poll_verification() {
                     VerificationStatus::Pending => thread::sleep(Duration::from_millis(75)),
-                    VerificationStatus::Finished(Ok(_)) => return "compatible",
+                    VerificationStatus::Finished(Ok(display)) => {
+                        if let (Ok(snapshot), Ok(mut pairing)) =
+                            (state.snapshot.lock(), state.pairing.lock())
+                            && pairing.offer(&snapshot, revision, &interface_id, display)
+                        {
+                            return "compatible";
+                        }
+                        return "stale";
+                    }
                     VerificationStatus::Finished(Err(VerifyError::Transport(
                         TransportError::Busy,
                     ))) => return "busy",

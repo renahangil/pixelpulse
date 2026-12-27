@@ -55,7 +55,7 @@ pub fn hello(nonce: &Nonce) -> Vec<u8> {
     frame
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Capabilities {
     pub width: u16,
