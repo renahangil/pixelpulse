@@ -510,3 +510,57 @@ Pending: complete CI six checks, final static RAM/Flash/warnings, hardware
 visual/latency validation and exact new write-region/rollback approval.
 Sequence and age correlate snapshots but do not establish visible latency.
 No firmware write, merge or release authorized; no schedule/status transition.
+
+
+### F3.13.5.B — build-only acceptance evidence, CI #72 (2026-12-28)
+
+- Source candidate `274c8da57796b6c6e24ad618c2f36074e79f1d5b`, PR #6,
+  [CI #72 / run 52271274061](https://github.com/renahangil/pixelpulse/actions/runs/52271274061),
+  attempt 1, checkout `53a9b072c2c560c494b8543f40266167a231f9c0`.
+  All six jobs completed successfully: Windows checks, npm dependency audit,
+  CodeQL Actions/JavaScript-TypeScript/Rust, Rust dependency audit (Ubuntu).
+  CI #71 failed at cargo fmt; formatting-only follow-up is included in #72.
+- Windows: 63 Rust tests passed, zero failed; accessibility/telemetry
+  contracts, Chromium checks, lint, LocalTest launcher, release build,
+  packaging and signed MSIX smoke probe passed. npm audit reported zero
+  vulnerabilities. Ubuntu locked dependency graphs and GTK check passed;
+  no Ubuntu runtime certification.
+- ESP32: 45 verification and 178 telemetry assertions, MAIN model and
+  artifact integrity tooling passed. All three firmware profiles built
+  without upload. Static RAM/Flash (bytes): VERIFY 19,776/265,897;
+  TELEMETRY 19,856/267,853; MAIN 87,052/550,969 (26.6% of 327,680;
+  8.4% of 6,553,600). Versus CI #69 MAIN, static RAM unchanged,
+  Flash reduced 36,408 B (6.20%). Dynamic heap/PSRAM not measured.
+- RustSec reported exactly three previously accepted warnings:
+  chrono 0.4.45 (RUSTSEC-2026-0543, unmaintained),
+  proc-macro-error 1.0.4 (RUSTSEC-2024-0370, unmaintained),
+  glib 0.18.5 (RUSTSEC-2024-0429, unsound).
+  No new warnings in the tracked categories; Windows smoke probe reports
+  zero warnings. No advisory suppression changes.
+- Downloaded artifacts independently verified against CI ZIP digest and
+  ZIP CRC; MAIN manifest SHA-256 entries and image lengths verified.
+  MAIN artifact ID 18039404102, 376,432 B,
+  SHA-256 `3d81b4e63451b0e6562506da787443119b239468ef0e1f55a694d135359ab930`.
+  MAIN firmware.bin 551,328 B, SHA-256
+  `75525b1b5e484637937b29375c791ba7d7232de32447bd3fe51b58a09b13af02`.
+  Bootloader and partition images match CI #69 hashes and file sizes.
+  Windows artifact ID 18041285906, 3,435,680 B, SHA-256
+  `a3f3633d07f0212ce7a50b11d208c083ff1eaa8e00250f03ff88f0fd942830f1`.
+  Artifacts expire 2027-01-11 according to CI metadata.
+- Proposed next gate: read-only physical preparation for MAIN 0.3.1-main.
+  Reconfirm current CI #69 firmware and OTA selection, security info,
+  bootloader/partitions and retained Telemetry backups; create and verify
+  two independent current MAIN rollback readbacks before any write.
+  Candidate app0 image range 0x010000–0x09699F; sector extent
+  0x010000–0x096FFF (552,960 B), within the previously tested
+  0x010000–0x09FFFF region. Back up the full previous region (589,824 B)
+  including the older MAIN tail, preserving pre-existing backups.
+  New flash authorization is required. Plan subsequent readback,
+  cold boot, v1/v2 negotiation, consent, visual parity and at least
+  30 matched latency transitions (target P95 <= 500 ms), pause/stop,
+  reconnect and performance regression checks. Instrumentation of visible
+  end-to-end latency and physical legibility remain pending; UNSCII
+  bitmap typography is not identical to Silkscreen.
+- Decision: build-only GO for candidate review; physical flash and release
+  NO-GO without owner approval. CI #69 remains installed. No branch,
+  milestone dates, Jira parent-card statuses, merge or release changes.
