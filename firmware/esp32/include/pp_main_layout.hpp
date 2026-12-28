@@ -17,6 +17,8 @@ struct AiProvider {
 struct MainAiPresentation {
   bool share = false;
   AiProvider providers[2]{}; // ChatGPT, Claude
+  // Explicit value initialization keeps the default reference argument portable across GCC/MSVC.
+  constexpr MainAiPresentation() noexcept : share(false), providers{} {}
 };
 // The caller supplies a trusted, normalized snapshot. Never interpret absence as zero.
 inline MainAiPresentation visible_ai(const MainAiPresentation& input) {
