@@ -1,0 +1,76 @@
+name: MAIN adaptive CI72 build-only
+
+on:
+  push:
+    branches: [feat/main-adaptive-ci72-build-only]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-adaptive-ci72-build-only-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-only:
+    name: Portable tests and CIY1 MAIN build-only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: 24
+      - name: Verify source ref and dependency pins
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = 'refs/heads/feat/main-adaptive-ci72-build-only'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          grep -Fx '    lvgl/lvgl@9.5.0' firmware/esp32/platformio.ini
+          grep -Fx '    rzeldent/esp32_smartdisplay@2.1.1' firmware/esp32/platformio.ini
+          grep -Fx 'platform = espressif32@6.9.0' firmware/esp32/platformio.ini
+          git merge-base --is-ancestor 274c8da57796b6c6e24ad618c2f36074e79f1d5b HEAD
+      - name: Test portable firmware contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          for test_name in verification_test telemetry_test main_model_test main_layout_test; do
+            g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -I firmware/esp32/include "firmware/esp32/tests/$test_name.cpp" -o "$RUNNER_TEMP/$test_name"
+            "$RUNNER_TEMP/$test_name"
+          done
+          python3 firmware/esp32/tests/candidate_test.py
+      - name: Test island presentation and normalized quota core
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test tests/ai-usage.test.mjs
+          rustup toolchain install stable --profile minimal
+          rustc +stable --edition=2021 -D warnings --test src-tauri/src/ai_usage/quota_core.rs -o "$RUNNER_TEMP/quota_core_test"
+          "$RUNNER_TEMP/quota_core_test"
+      - name: Build CIY1 MAIN firmware (no hardware access)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/pp-pio"
+          "$RUNNER_TEMP/pp-pio/bin/pip" install platformio==6.2.0
+          "$RUNNER_TEMP/pp-pio/bin/pio" pkg install --project-dir firmware/esp32 -e ciy1-main
+          python3 firmware/esp32/tools/patch_smartdisplay.py firmware/esp32/.pio/libdeps/ciy1-main/esp32_smartdisplay
+          "$RUNNER_TEMP/pp-pio/bin/pio" run --project-dir firmware/esp32 -e ciy1-main
+          "$RUNNER_TEMP/pp-pio/bin/pio" pkg list --project-dir firmware/esp32 -e ciy1-main
+      - name: Stage and verify candidate (build evidence only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 firmware/esp32/tools/candidate.py stage firmware/esp32/.pio/build/ciy1-main "$RUNNER_TEMP/pp-ciy1-main-adaptive" --target ciy1-main --checkout-sha "$(git rev-parse HEAD)" --source-sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
+          (cd "$RUNNER_TEMP/pp-ciy1-main-adaptive" && sha256sum --strict -c SHA256SUMS)
+      - name: Archive temporary build evidence (not a release)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: PixelPulse-ESP32-CIY1-main-adaptive-build-only
+          path: ${{ runner.temp }}/pp-ciy1-main-adaptive/
+          if-no-files-found: error
+          retention-days: 14
