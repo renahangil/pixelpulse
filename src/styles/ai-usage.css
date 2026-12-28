@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+.ai-usage { --ai-light: #d1a393; --ai-base: #b28373; --ai-dark: #7e594e; color: var(--text-primary); }
+.ai-collapsed { display: flex; align-items: center; gap: calc(3 * var(--px)); }
+.ai-provider { min-width: 0; }
+.ai-collapsed .ai-provider { display: flex; align-items: center; gap: var(--px); white-space: nowrap; }
+.ai-name { color: var(--ai-light); }
+.ai-summary, .ai-value { width: auto; white-space: nowrap; }
+.ai-expanded { display: grid; gap: calc(2 * var(--px)); }
+.ai-expanded .ai-provider { display: grid; gap: var(--px); }
+.ai-window { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: var(--px); }
+.ai-bar { display: grid; grid-template-columns: repeat(16,minmax(0,1fr)); }
+.ai-bar .block { min-width: 0; }
+.ai-bar .ai-lit { background: var(--ai-base); border-top: var(--px) solid var(--ai-light); border-bottom: var(--px) solid var(--ai-dark); }
+.ai-reset { grid-column: 1 / -1; color: var(--text-secondary); }
+@media (forced-colors: active) { .ai-name { color: CanvasText; } .ai-bar .ai-lit { background: Highlight; border-color: Highlight; } }
