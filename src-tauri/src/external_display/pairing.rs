@@ -167,7 +167,10 @@ impl Pairing {
             .as_ref()
             .filter(|record| {
                 self.status == Status::Available
-                    && matches!(record.firmware.as_str(), "0.2.0-telemetry" | "0.3.0-main" | "0.3.1-main")
+                    && matches!(
+                        record.firmware.as_str(),
+                        "0.2.0-telemetry" | "0.3.0-main" | "0.3.1-main"
+                    )
             })
             .map(|record| (record, self.epoch))
     }

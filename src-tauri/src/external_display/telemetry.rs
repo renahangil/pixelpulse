@@ -828,10 +828,7 @@ mod tests {
             .unwrap()
             .replace("1.0.0", "0.3.1-main")
             .into_bytes();
-        let mut f = factory(vec![
-            Ok(ack2),
-            Ok(control("telemetry_ready", &nonce(), 2)),
-        ]);
+        let mut f = factory(vec![Ok(ack2), Ok(control("telemetry_ready", &nonce(), 2))]);
         let mut host = start(&s, &r, &mut f).unwrap();
         let t = Instant::now();
         let src = source(t, 5);
@@ -839,16 +836,29 @@ mod tests {
         let first = host.last_sent.unwrap();
         let next = first + Duration::from_millis(250);
         let mut newer = source(next, 5);
-        assert!(!host.tick_at(&s, Some(&r), &src, &mut || true, next).unwrap());
-        assert!(host.tick_at(&s, Some(&r), &newer, &mut || true, next).unwrap());
+        assert!(
+            !host
+                .tick_at(&s, Some(&r), &src, &mut || true, next)
+                .unwrap()
+        );
+        assert!(
+            host.tick_at(&s, Some(&r), &newer, &mut || true, next)
+                .unwrap()
+        );
         let pause = host.last_sent.unwrap() + Duration::from_millis(250);
         newer.reading.paused = true;
-        assert!(host.tick_at(&s, Some(&r), &newer, &mut || true, pause).unwrap());
+        assert!(
+            host.tick_at(&s, Some(&r), &newer, &mut || true, pause)
+                .unwrap()
+        );
         host.stop().unwrap();
         let tr = f.trace.borrow();
         assert_eq!(payload(&tr.writes[2])["telemetry_version"], 2);
         assert_eq!(payload(&tr.writes[4])["state"], "paused");
-        assert_eq!(tr.writes.last().unwrap(), &control("telemetry_stop", &nonce(), 2));
+        assert_eq!(
+            tr.writes.last().unwrap(),
+            &control("telemetry_stop", &nonce(), 2)
+        );
     }
 
     #[test]
