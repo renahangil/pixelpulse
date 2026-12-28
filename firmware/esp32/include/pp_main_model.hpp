@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include "pp_telemetry.hpp"
+#include "pp_main_layout.hpp"
 
 namespace pixelpulse {
 struct MainMetric {
@@ -14,11 +15,16 @@ struct MainModel {
   bool gpu_integrated = false;
   char disk_letter = 0;
   std::uint32_t sequence = 0;
+  MainAiPresentation ai{};
 };
 
-inline MainModel make_main_model(PresentationStatus status, const TelemetryView& view) {
+inline MainModel make_main_model(PresentationStatus status, const TelemetryView& view,
+                                 const MainAiPresentation& ai = {}) {
   MainModel model{};
   model.status = status;
+  // Do not display shared AI data without an active telemetry session.
+  if (status == PresentationStatus::live || status == PresentationStatus::paused)
+    model.ai = visible_ai(ai);
   // Only fresh/explicitly paused snapshots may be shown. Never substitute zero.
   if ((status == PresentationStatus::live && view.state != TelemetryState::live) ||
       (status == PresentationStatus::paused && view.state != TelemetryState::paused) ||
@@ -39,7 +45,7 @@ inline bool same_main_model(const MainModel& a, const MainModel& b) {
   for (std::size_t i=0; i<4; ++i)
     if (a.metrics[i].available != b.metrics[i].available ||
         a.metrics[i].value != b.metrics[i].value) return false;
-  return true;
+  return same_ai(a.ai, b.ai);
 }
 inline const char* status_label(PresentationStatus status) {
   switch (status) {
@@ -52,3 +58,4 @@ inline const char* status_label(PresentationStatus status) {
   }
 }
 } // namespace pixelpulse
+
