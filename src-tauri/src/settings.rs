@@ -68,6 +68,7 @@ pub struct Preferences {
     pub volumes: Vec<String>,
     pub accessibility: Accessibility,
     pub hide_taskbar: bool,
+    pub display_pairing: Option<crate::external_display::RememberedDisplay>,
 }
 
 const LOCAL_TEST_DIR: &str = ".pixelpulse-localtest";
@@ -268,6 +269,53 @@ mod tests {
             fs::remove_file(&path).unwrap();
             fs::remove_dir(path.parent().unwrap()).unwrap();
         }
+        fs::remove_dir(&home).unwrap();
+    }
+
+    #[test]
+    fn remembered_display_persists_only_in_its_profile() {
+        let home = std::env::temp_dir().join(format!(
+            "pixelpulse-pairing-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&home).unwrap();
+        let record = serde_json::from_str(r#"{"interface_id":"local-locator","device_id":"device-01","firmware":"v1","capabilities":{"width":480,"height":480,"touch":false,"brightness":false},"protocol":1}"#).unwrap();
+        let test = Settings::new(Some(&home), true);
+        test.update(|prefs| {
+            prefs.display_pairing = Some(record);
+            Ok(())
+        })
+        .unwrap();
+        assert!(
+            Settings::new(Some(&home), true)
+                .preferences()
+                .display_pairing
+                .is_some()
+        );
+        assert!(
+            Settings::new(Some(&home), false)
+                .preferences()
+                .display_pairing
+                .is_none()
+        );
+        test.update(|prefs| {
+            prefs.display_pairing = None;
+            Ok(())
+        })
+        .unwrap();
+        assert!(
+            Settings::new(Some(&home), true)
+                .preferences()
+                .display_pairing
+                .is_none()
+        );
+        let path = settings_path(&home, true);
+        fs::remove_file(&path).unwrap();
+        fs::remove_dir(path.parent().unwrap()).unwrap();
         fs::remove_dir(&home).unwrap();
     }
 

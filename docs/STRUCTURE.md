@@ -36,10 +36,15 @@ Generated dependencies, test captures, binaries and package staging are excluded
 | `src-tauri/src/window.rs` | DPI-aware window geometry, centering, compositor modes and native context menus. |
 | `src-tauri/src/z_order.rs` | Event-driven Win32 topmost recovery without taking keyboard focus. |
 | `src-tauri/src/settings.rs`, `src-tauri/src/startup.rs` | Local diagnostics and preferences, Win32 registry startup and MSIX startup. |
-| `src-tauri/src/cache/mod.rs`, `src-tauri/src/cache/sampler.rs` | Shared 60-sample cache, mode, visibility, cadence and deduplicated events. |
+| `src-tauri/src/cache/mod.rs`, `src-tauri/src/cache/sampler.rs` | Shared 60-sample cache, monotonic collection time, coherent frozen presentation, mode, visibility, cadence and deduplicated events. |
 | `src-tauri/src/collectors/mod.rs` | Snapshot schema and orchestration of local collectors. |
 | `src-tauri/src/collectors/cpu.rs`, `memory.rs`, `disk.rs` | Selective sysinfo refreshes, CPU baseline and storage volume classification. |
 | `src-tauri/src/collectors/gpu.rs` | DXCore inventory, adapter selection, NVML and PDH readings. |
+| `firmware/esp32/` | CIY1 verification responder, bounded UART adapter, native tests and isolated PlatformIO build-only firmware and candidate integrity tooling; separate from the Store package. |
+| `protocol/v1/` | Shared serial wire protocol and synthetic interoperability fixtures. |
+| `protocol/v1/TELEMETRY.md`, `telemetry-contract.mjs`, `telemetry.test.mjs`, `fixtures/telemetry-v1.jsonl` | Versioned telemetry extension specification, test-only executable reference, automated contracts and synthetic wire vectors; no production transport. |
+| `src-tauri/src/external_display/telemetry.rs` | Transport-independent host telemetry engine, separate in-memory consent, bounded negotiation and paced cache-only wire frames; driven by the native telemetry worker. |
+| `src-tauri/src/external_display/pairing.rs` | Local single-device pairing policy, revision-bound receipts, identity comparison and revocation. |
 | `src-tauri/src/ai/` | Placeholder for a future local usage collector. |
 | `src-tauri/examples/coletor_cli.rs` | Standalone sample and process resource diagnostic. |
 | `src-tauri/icons/` | Master SVG and generated PNG, ICO and ICNS assets used by Tauri and MSIX. |
@@ -52,3 +57,11 @@ Generated dependencies, test captures, binaries and package staging are excluded
 | `docs/img/pixelpulse-banner.svg` | README artwork based on the original PixelPulse mark. |
 
 sysinfo is MIT. window-vibrancy, nvml-wrapper and windows are available under MIT or Apache-2.0. The embedded font retains its separate OFL notice. Confirm licenses for newly introduced dependencies and preserve required notices.
+
+### Firmware telemetry receiver (F3.13.3)
+
+`firmware/esp32/include/pp_telemetry.hpp`: fixed-capacity protocol receiver and state. `pp_telemetry_adapter.hpp`: bounded UART polling, separate from Arduino entrypoint and verification-only adapter. `tests/telemetry_test.cpp`: portable receiver/adapter contracts. `ciy1-telemetry`: independent build-only target; no display driver initialization.
+
+### Native host transport (F3.13.4)
+
+`src-tauri/src/external_display/telemetry_worker.rs` drives a single consent-bound session, with bounded waits, revision/identity/epoch revocation and explicit lifecycle status. The native serial adapter owns one exclusive lease for verification and telemetry; Settings start/stop commands do not modify firmware or persist sharing consent.

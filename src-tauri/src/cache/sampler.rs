@@ -94,14 +94,16 @@ impl Sampler {
                     let preferences = settings.preferences();
                     match collector.collect_for_ui(&preferences.volumes) {
                         Ok(snapshot) => {
-                            if let Err(error) = worker_state.store(&snapshot) {
+                            if let Err(error) = worker_state.store_at(&snapshot, started) {
                                 eprintln!("[amostragem] {error}");
                                 break;
                             }
                             // History keeps every sample. Events compare only what the UI renders.
                             // Compare segments too, since they may change independently of the integer text.
                             let presentation = Presentation::new(&snapshot, worker_state.mode());
-                            if worker_state.ui_visible() && previous.as_ref() != Some(&presentation)
+                            if worker_state.ui_visible()
+                                && !worker_state.monitoring_paused().unwrap_or(true)
+                                && previous.as_ref() != Some(&presentation)
                             {
                                 match app.emit("snapshot", &snapshot) {
                                     Ok(()) => {

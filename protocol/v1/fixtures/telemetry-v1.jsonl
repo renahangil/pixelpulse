@@ -1,0 +1,6 @@
+PP1 {"type":"telemetry_open","version":1,"telemetry_version":1,"session":"00112233445566778899aabbccddeeff"}
+PP1 {"type":"telemetry_ready","version":1,"telemetry_version":1,"session":"00112233445566778899aabbccddeeff"}
+PP1 {"type":"telemetry_sample","version":1,"telemetry_version":1,"session":"00112233445566778899aabbccddeeff","seq":1,"state":"live","sample_age_ms":0,"cpu_pct_x10":123,"ram_pct_x10":456,"gpu_pct_x10":null,"disk_pct_x10":789}
+PP1 {"type":"telemetry_sample","version":1,"telemetry_version":1,"session":"00112233445566778899aabbccddeeff","seq":2,"state":"paused","sample_age_ms":4294967295,"cpu_pct_x10":123,"ram_pct_x10":456,"gpu_pct_x10":null,"disk_pct_x10":789}
+PP1 {"type":"telemetry_sample","version":1,"telemetry_version":1,"session":"00112233445566778899aabbccddeeff","seq":3,"state":"unavailable","sample_age_ms":null,"cpu_pct_x10":null,"ram_pct_x10":null,"gpu_pct_x10":null,"disk_pct_x10":null}
+PP1 {"type":"telemetry_stop","version":1,"telemetry_version":1,"session":"00112233445566778899aabbccddeeff"}

@@ -38,6 +38,8 @@ jobs:
         run: npm ci
       - name: Test accessibility contracts
         run: node --test tests/accessibility.test.mjs
+      - name: Test telemetry protocol contract
+        run: node --test protocol/v1/telemetry.test.mjs
       - name: Verify reduced motion and readout focus in Chromium
         run: node tests/reduced-motion.chromium.mjs
       - name: Validate LocalTest launcher syntax
@@ -117,13 +119,104 @@ jobs:
   rust-audit:
     name: Rust dependency audit
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 50
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+      - name: Test portable firmware verification protocol
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -I firmware/esp32/include firmware/esp32/tests/verification_test.cpp -o "$RUNNER_TEMP/verification_test"
+          "$RUNNER_TEMP/verification_test"
+      - name: Test portable firmware telemetry receiver
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -I firmware/esp32/include firmware/esp32/tests/telemetry_test.cpp -o "$RUNNER_TEMP/telemetry_test"
+          "$RUNNER_TEMP/telemetry_test"
+      - name: Test portable MAIN presentation model
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -I firmware/esp32/include firmware/esp32/tests/main_model_test.cpp -o "$RUNNER_TEMP/main_model_test"
+          "$RUNNER_TEMP/main_model_test"
+      - name: Test firmware candidate integrity tooling
+        run: python3 firmware/esp32/tests/candidate_test.py
+      - name: Build CIY1 verification firmware (no upload)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/pp-pio"
+          "$RUNNER_TEMP/pp-pio/bin/pip" install platformio==6.2.0
+          "$RUNNER_TEMP/pp-pio/bin/pio" run --project-dir firmware/esp32 -e ciy1-verification
+      - name: Stage and verify CIY1 candidate (no hardware access)
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          python3 firmware/esp32/tools/candidate.py stage firmware/esp32/.pio/build/ciy1-verification "$RUNNER_TEMP/pp-ciy1-candidate" --checkout-sha "$(git rev-parse HEAD)" --source-sha "$SOURCE_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
+          (cd "$RUNNER_TEMP/pp-ciy1-candidate" && sha256sum --strict -c SHA256SUMS)
+      - name: Archive CIY1 verification candidate (temporary test only)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: PixelPulse-ESP32-CIY1-verification-local-test
+          path: ${{ runner.temp }}/pp-ciy1-candidate/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Build CIY1 telemetry firmware (no upload)
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/pp-pio/bin/pio" run --project-dir firmware/esp32 -e ciy1-telemetry
+      - name: Stage and verify CIY1 telemetry candidate (no hardware access)
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          python3 firmware/esp32/tools/candidate.py stage firmware/esp32/.pio/build/ciy1-telemetry "$RUNNER_TEMP/pp-ciy1-telemetry" --target ciy1-telemetry --checkout-sha "$(git rev-parse HEAD)" --source-sha "$SOURCE_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
+          (cd "$RUNNER_TEMP/pp-ciy1-telemetry" && sha256sum --strict -c SHA256SUMS)
+      - name: Archive CIY1 telemetry candidate (temporary test only)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: PixelPulse-ESP32-CIY1-telemetry-local-test
+          path: ${{ runner.temp }}/pp-ciy1-telemetry/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Build CIY1 MAIN firmware (no upload)
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/pp-pio/bin/pio" pkg install --project-dir firmware/esp32 -e ciy1-main
+          python3 firmware/esp32/tools/patch_smartdisplay.py firmware/esp32/.pio/libdeps/ciy1-main/esp32_smartdisplay
+          "$RUNNER_TEMP/pp-pio/bin/pio" run --project-dir firmware/esp32 -e ciy1-main
+          "$RUNNER_TEMP/pp-pio/bin/pio" pkg list --project-dir firmware/esp32 -e ciy1-main
+      - name: Stage and verify CIY1 MAIN candidate (no hardware access)
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          python3 firmware/esp32/tools/candidate.py stage firmware/esp32/.pio/build/ciy1-main "$RUNNER_TEMP/pp-ciy1-main" --target ciy1-main --checkout-sha "$(git rev-parse HEAD)" --source-sha "$SOURCE_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
+          (cd "$RUNNER_TEMP/pp-ciy1-main" && sha256sum --strict -c SHA256SUMS)
+      - name: Archive CIY1 MAIN candidate (temporary test only)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: PixelPulse-ESP32-CIY1-main-local-test
+          path: ${{ runner.temp }}/pp-ciy1-main/
+          if-no-files-found: error
+          retention-days: 14
       - name: Set up Rust
         run: |
           rustup toolchain install stable --profile minimal
@@ -137,8 +230,39 @@ jobs:
           cargo metadata --locked --format-version 1 --filter-platform x86_64-pc-windows-msvc > "$RUNNER_TEMP/pixelpulse-metadata.json"
           jq -e '[.packages[] | select(.name == "cookie")] | length == 1 and (.[0].license | length > 0)' "$RUNNER_TEMP/pixelpulse-metadata.json"
           jq -r '.packages[] | select(.name == "cookie" or .name == "syn") | [.name, .version, .license] | @tsv' "$RUNNER_TEMP/pixelpulse-metadata.json"
+      - name: Verify locked Windows and Linux dependency graphs
+        working-directory: src-tauri
+        shell: bash
+        run: |
+          set -euo pipefail
+          for target in x86_64-pc-windows-msvc x86_64-unknown-linux-gnu; do
+            tree="$RUNNER_TEMP/pixelpulse-$target-tree.txt"
+            cargo tree --locked --target "$target" --prefix none > "$tree"
+            if grep -E '^(tauri-plugin-opener|zbus|zbus_names|zvariant|zvariant_derive) v' "$tree"; then
+              echo "Unexpected removed opener dependency for $target" >&2
+              exit 1
+            fi
+            echo "Locked dependency graph verified for $target: opener chain absent"
+            echo "Resolved warning-related crates for $target:"
+            grep -E '^(chrono|proc-macro-error|glib|field-offset) v' "$tree" | sort -u || true
+            if grep -E '^field-offset v0\.3\.6' "$tree"; then exit 1; fi
+          done
+      - name: Verify updated field-offset with GTK on Ubuntu
+        shell: bash
+        working-directory: src-tauri
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev
+          cargo tree --locked --target x86_64-unknown-linux-gnu -i field-offset
+          cargo check --locked --target x86_64-unknown-linux-gnu -p gtk
       - name: Install pinned RustSec auditor
-        run: cargo install cargo-audit --version 0.23.0 --locked
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --proto '=https' --retry 3 https://static.crates.io/crates/cargo-audit/cargo-audit-0.23.0.crate -o "$RUNNER_TEMP/cargo-audit-0.23.0.crate"
+          python3 scripts/prepare_rustsec_auditor.py "$RUNNER_TEMP/cargo-audit-0.23.0.crate" "$RUNNER_TEMP"
+          cargo install --path "$RUNNER_TEMP/cargo-audit-0.23.0" --locked
       - name: Audit lockfile against RustSec
         run: cargo audit --file src-tauri/Cargo.lock
 
