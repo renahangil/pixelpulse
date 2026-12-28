@@ -168,7 +168,7 @@ impl Worker {
                         };
                     }
                     // No extra hardware sampling, only a bounded wait to check
-                    // revocation. HostSession enforces the 2/5 second cadence.
+                    // revocation. V1 keeps its cadence; V2 observes the latest cached snapshot.
                     let _ = receiver.recv_timeout(Duration::from_millis(250));
                 };
                 // Drop the handle before publishing a terminal status.

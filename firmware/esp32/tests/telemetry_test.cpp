@@ -98,6 +98,35 @@ int main() {
   require(feed(r, live, 42).empty() && r.presentation(42).state == TelemetryState::unavailable,
           "stop clears session");
 
+  // V2 is negotiated only by the exact new MAIN version; V1 remains unchanged.
+  const auto open2 = replace(open, "\"telemetry_version\":1", "\"telemetry_version\":2");
+  const auto ready2 = replace(ready, "\"telemetry_version\":1", "\"telemetry_version\":2");
+  const auto live2 = std::string(R"(PP1 {"type":"telemetry_sample","version":1,"telemetry_version":2,"session":"00112233445566778899aabbccddeeff","seq":1,"state":"live","sample_age_ms":0,"cpu_pct":12,"ram_pct":13,"gpu_pct":null,"disk_pct":100,"gpu_kind":1,"disk_letter":68})") + "\n";
+  TelemetryResponder v2("test-001", "0.3.1-main", true, true);
+  auto negotiate2 = [&](std::uint32_t now) {
+    require(!feed(v2, hello, now).empty(), "v2 hello");
+    require(feed(v2, open2, now) == ready2, "v2 ready exact");
+  };
+  require(feed(r, hello, 50) == ack && feed(r, open2, 51).empty(), "legacy rejects v2");
+  negotiate2(60);
+  require(feed(v2, live2, 61).empty(), "v2 sample silent");
+  const auto whole = v2.presentation(62);
+  require(whole.metrics[0].value == 120 && whole.metrics[1].value == 130 &&
+          !whole.metrics[2].available && whole.metrics[3].value == 1000 &&
+          whole.gpu_integrated && whole.disk_letter == 'D' && whole.sequence == 1,
+          "v2 canonical percent and bounded labels");
+  feed(v2, live, 63);
+  require(v2.status(63) == PresentationStatus::idle, "mixed version fails closed");
+  negotiate2(70);
+  feed(v2, replace(live2, "\"disk_letter\":68", "\"disk_letter\":97"), 71);
+  require(v2.status(71) == PresentationStatus::idle, "invalid label fails closed");
+  negotiate2(80);
+  feed(v2, live2, 81);
+  require(v2.status(10081) == PresentationStatus::stale, "v2 expiry");
+  negotiate2(10100);
+  feed(v2, live2, 10101);
+  feed(v2, replace(stop, "\"telemetry_version\":1", "\"telemetry_version\":2"), 10102);
+  require(v2.status(10102) == PresentationStatus::idle, "v2 stop");
   // Bound negotiated readiness, freshness (source plus residence), and receipt TTL.
   require(feed(r, hello, 100) == ack, "hello");
   require(feed(r, open, 3100).empty(), "negotiation timeout closes");

@@ -15,7 +15,7 @@
 
 namespace {
 #ifdef PIXELPULSE_CIY1_MAIN
-constexpr char version[] = "0.3.0-main";
+constexpr char version[] = "0.3.1-main";
 pixelpulse::MainDisplay main_display;
 #elif defined(PIXELPULSE_CIY1_TELEMETRY)
 constexpr char version[] = "0.2.0-telemetry";

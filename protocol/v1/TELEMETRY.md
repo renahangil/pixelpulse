@@ -94,3 +94,24 @@ CIY1 telemetry receiver implements the canonical frames in an isolated build-onl
 ### F3.13.4 native host integration
 
 The Settings-only metric sharing controls require fresh explicit session consent and a revalidated receiver (0.2.0-telemetry). The worker uses a single exclusive native serial lease shared with verification, reads only the existing cache, and closes on stop, revision/identity/epoch changes, disconnect or shutdown. Pairing persistence does not persist sharing permission; no automatic sharing retry or firmware operation. Physical host performance and end-to-end display rendering remain separate gates.
+
+
+## Negotiated presentation telemetry v2 (MAIN 0.3.1-main)
+
+PP1 hello/ack envelope stays version 1. Only the exact firmware identity
+0.3.1-main can negotiate telemetry_version 2; existing firmware uses v1
+unchanged. Open/ready/stop keep their canonical fields with telemetry_version
+2. Sample canonical ordering is unchanged through sample_age_ms, then
+cpu_pct, ram_pct, gpu_pct, disk_pct (integer 0–100 or null), gpu_kind (0
+generic GPU, 1 iGPU), disk_letter (0 generic DISK, ASCII 65–90 otherwise).
+No arbitrary strings or paths. Metadata is zero when no measurement exists.
+Example:
+```text
+PP1 {"type":"telemetry_sample","version":1,"telemetry_version":2,"session":"00112233445566778899aabbccddeeff","seq":1,"state":"live","sample_age_ms":0,"cpu_pct":12,"ram_pct":13,"gpu_pct":null,"disk_pct":100,"gpu_kind":1,"disk_letter":68}
+```
+Whole percentages are rounded once from the original cached measurement.
+Strict parsing, ownership, explicit consent, age TTL, sequence, stop and
+fail-closed behavior remain. No sample or stop ACK. V2 checks the cache at
+250 ms intervals and sends newly published snapshots or pause changes,
+with a 2/5 s heartbeat and no new hardware collection; v1 retains original
+cadence. Physical visible skew is not proven by these timing bounds.

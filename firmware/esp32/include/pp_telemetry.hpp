@@ -18,6 +18,9 @@ struct TelemetryView {
   bool age_available = false;
   std::uint32_t age_ms = 0;
   Metric metrics[4]{};
+  bool gpu_integrated = false;
+  char disk_letter = 0;
+  std::uint32_t sequence = 0;
 };
 
 // One fixed input buffer, one snapshot and no allocation/side effects.
@@ -25,7 +28,8 @@ class TelemetryResponder {
  public:
   TelemetryResponder(const char* id, const char* firmware,
                      bool touch = false, bool brightness = false)
-    : identity_(id, firmware, touch, brightness) {}
+    : identity_(id, firmware, touch, brightness),
+      supports_v2_(std::strcmp(firmware, "0.3.1-main") == 0) {}
 
   void tick(std::uint32_t now) {
     if ((phase_ == Phase::challenged && elapsed(now, changed_) >= negotiation_ms) ||
@@ -98,11 +102,17 @@ class TelemetryResponder {
     if (phase_ == Phase::idle) return false;
     Cursor c{line_ + 4, line_ + len};
     if (c.literal("{\"type\":\"telemetry_open\"")) {
-      if (phase_ != Phase::challenged || !header(c) || !c.literal("}") || !c.done()) {
+      const Cursor start = c;
+      version_ = 1;
+      if (!header(c)) version_ = 2;
+      c = start;
+      if (phase_ != Phase::challenged || (version_ == 2 && !supports_v2_) ||
+          !header(c) || !c.literal("}") || !c.done()) {
         clear(); return false;
       }
       const int n = std::snprintf(reply.bytes, sizeof reply.bytes,
-        "PP1 {\"type\":\"telemetry_ready\",\"version\":1,\"telemetry_version\":1,\"session\":\"%s\"}\n", session_);
+        "PP1 {\"type\":\"telemetry_ready\",\"version\":1,\"telemetry_version\":%u,\"session\":\"%s\"}\n",
+        static_cast<unsigned>(version_), session_);
       if (n <= 0 || static_cast<std::size_t>(n) > max_frame + 1) {
         clear(); return false;
       }
@@ -126,6 +136,7 @@ class TelemetryResponder {
       return false;
     }
     last_seq_ = seq;
+    next.sequence = seq;
     changed_ = now;
     view_ = next;
     stale_ = false;
@@ -168,6 +179,7 @@ class TelemetryResponder {
   bool prefixed() const { return size_ >= 4 && std::memcmp(line_, "PP1 ", 4) == 0; }
   void clear() {
     phase_ = Phase::idle;
+    version_ = 1;
     stale_ = false;
     session_[0] = '\0';
     last_seq_ = 0;
@@ -175,10 +187,11 @@ class TelemetryResponder {
     view_ = {};
   }
   bool header(Cursor& c) const {
-    return c.literal(",\"version\":1,\"telemetry_version\":1,\"session\":\"") &&
+    return c.literal(version_ == 2 ? ",\"version\":1,\"telemetry_version\":2,\"session\":\"" :
+                                     ",\"version\":1,\"telemetry_version\":1,\"session\":\"") &&
            c.literal(session_) && c.literal("\"");
   }
-  static bool sample(Cursor& c, TelemetryView& v, std::uint32_t& seq) {
+  bool sample(Cursor& c, TelemetryView& v, std::uint32_t& seq) const {
     if (!c.literal(",\"seq\":") || !c.number(seq) || seq == 0 ||
         !c.literal(",\"state\":\"")) return false;
     if (c.literal("live\"")) v.state = TelemetryState::live;
@@ -189,12 +202,25 @@ class TelemetryResponder {
     constexpr const char* fields[] = {
       ",\"cpu_pct_x10\":", ",\"ram_pct_x10\":", ",\"gpu_pct_x10\":", ",\"disk_pct_x10\":"
     };
+    constexpr const char* whole_fields[] = {
+      ",\"cpu_pct\":", ",\"ram_pct\":", ",\"gpu_pct\":", ",\"disk_pct\":"
+    };
     bool any = false;
     for (std::size_t i = 0; i < 4; ++i) {
       std::uint32_t value = 0;
-      if (!c.literal(fields[i]) || !c.nullable(v.metrics[i].available, value) || value > 1000) return false;
-      v.metrics[i].value = static_cast<std::uint16_t>(value);
+      if (!c.literal(version_ == 2 ? whole_fields[i] : fields[i]) ||
+          !c.nullable(v.metrics[i].available, value) || value > (version_ == 2 ? 100u : 1000u)) return false;
+      v.metrics[i].value = static_cast<std::uint16_t>(version_ == 2 ? value * 10u : value);
       any = any || v.metrics[i].available;
+    }
+    if (version_ == 2) {
+      std::uint32_t gpu = 0, disk = 0;
+      if (!c.literal(",\"gpu_kind\":") || !c.number(gpu) || gpu > 1 ||
+          !c.literal(",\"disk_letter\":") || !c.number(disk) ||
+          (disk != 0 && (disk < 65 || disk > 90))) return false;
+      if (!v.age_available && (gpu != 0 || disk != 0)) return false;
+      v.gpu_integrated = gpu == 1;
+      v.disk_letter = static_cast<char>(disk);
     }
     if (!c.literal("}") || !c.done()) return false;
     if (v.state == TelemetryState::live) return any && v.age_available && v.age_ms < telemetry_ttl_ms;
@@ -203,6 +229,8 @@ class TelemetryResponder {
   }
 
   VerificationIdentity identity_;
+  bool supports_v2_ = false;
+  std::uint8_t version_ = 1;
   char line_[max_frame]{};
   char session_[33]{};
   std::size_t size_ = 0;

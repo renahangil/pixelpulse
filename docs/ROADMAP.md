@@ -491,3 +491,22 @@ hot-plug, consent/port release, visual parity and synchronized performance.
 No change to wider MAIN/HW/AI/LOG, touch, brightness, rotation, provision,
 Ubuntu or release scope. Original milestone dates unchanged; implementation,
 new firmware write, merge and release are not authorized by this proposal.
+
+
+### F3.13.5.B — owner-approved build-only implementation (2026-12-28)
+
+Approved scope: REF-01 through REF-05, existing feat/external-displays and PR #6,
+original dates unchanged, no hardware write or release. CI #69 MAIN 0.3.0-main
+remains the physical baseline. Candidate MAIN 0.3.1-main negotiates telemetry
+v2 only after exact identity revalidation and explicit session consent; legacy
+telemetry v1 remains available. Whole integers derive from the original cached
+values, preserving null; bounded GPU kind and drive-letter metadata carry no
+raw device identifier or path. Consent descriptions updated in EN/PT/ES/DE.
+V2 checks cache publication at a bounded 250 ms cadence, with 2/5 s heartbeat;
+no additional hardware collector. LCD uses 16 segments, existing UNSCII pixel
+glyphs scaled 2x for values and rasterized original desktop icon masks.
+Portable C++ checks passed (45 verification, 178 telemetry, MAIN model).
+Pending: complete CI six checks, final static RAM/Flash/warnings, hardware
+visual/latency validation and exact new write-region/rollback approval.
+Sequence and age correlate snapshots but do not establish visible latency.
+No firmware write, merge or release authorized; no schedule/status transition.

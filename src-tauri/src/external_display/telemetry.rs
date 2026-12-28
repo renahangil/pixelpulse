@@ -20,6 +20,8 @@ pub struct CachedReading {
     pub paused: bool,
     pub measured_at: Option<Instant>,
     pub values: [Option<f64>; 4],
+    pub gpu_integrated: bool,
+    pub disk_letter: Option<u8>,
 }
 
 pub trait MetricSource {
@@ -105,10 +107,10 @@ fn check(authorized: &mut impl FnMut() -> bool) -> Result<(), Error> {
     }
 }
 
-fn control(kind: &str, nonce: &Nonce) -> Vec<u8> {
+fn control(kind: &str, nonce: &Nonce, version: u8) -> Vec<u8> {
     // Only fixed internal kinds and the validated lower-case hexadecimal nonce.
     format!(
-        "PP1 {{\"type\":\"{kind}\",\"version\":1,\"telemetry_version\":1,\"session\":\"{}\"}}\n",
+        "PP1 {{\"type\":\"{kind}\",\"version\":1,\"telemetry_version\":{version},\"session\":\"{}\"}}\n",
         nonce.as_str()
     )
     .into_bytes()
@@ -171,6 +173,20 @@ fn percent(value: Option<f64>) -> Option<u16> {
         .map(|v| (v * 10.0).round() as u16)
 }
 
+// Only the three-character ASCII volume label, never an arbitrary path.
+pub(crate) fn drive_letter(label: &str) -> Option<u8> {
+    match label.as_bytes() {
+        [letter, b':', b'\\'] if letter.is_ascii_uppercase() => Some(*letter),
+        _ => None,
+    }
+}
+
+fn whole_percent(value: Option<f64>) -> Option<u16> {
+    value
+        .filter(|v| v.is_finite() && (0.0..=100.0).contains(v))
+        .map(|v| v.round() as u16)
+}
+
 #[derive(Serialize)]
 struct Sample<'a> {
     #[serde(rename = "type")]
@@ -192,8 +208,13 @@ fn sample_frame(
     now: Instant,
     nonce: &Nonce,
     seq: u32,
+    version: u8,
 ) -> Result<Vec<u8>, Error> {
-    let mut values = reading.values.map(percent);
+    let mut values = if version == 2 {
+        reading.values.map(whole_percent)
+    } else {
+        reading.values.map(percent)
+    };
     let mut age = reading
         .measured_at
         .and_then(|t| now.checked_duration_since(t))
@@ -215,7 +236,7 @@ fn sample_frame(
     let sample = Sample {
         kind: "telemetry_sample",
         version: 1,
-        telemetry_version: 1,
+        telemetry_version: version,
         session: nonce.as_str(),
         seq,
         state,
@@ -226,7 +247,22 @@ fn sample_frame(
         disk_pct_x10,
     };
     let mut frame = PREFIX.to_vec();
-    frame.extend(serde_json::to_vec(&sample).map_err(|_| Error::Protocol)?);
+    let mut encoded = serde_json::to_string(&sample).map_err(|_| Error::Protocol)?;
+    if version == 2 {
+        // V2 carries whole presentation integers and bounded label enums.
+        encoded = encoded.replace("_pct_x10", "_pct");
+        encoded.pop();
+        let gpu_kind = u8::from(age.is_some() && reading.gpu_integrated);
+        let disk_letter = if age.is_some() {
+            reading.disk_letter.unwrap_or(0)
+        } else {
+            0
+        };
+        encoded.push_str(&format!(
+            ",\"gpu_kind\":{gpu_kind},\"disk_letter\":{disk_letter}}}"
+        ));
+    }
+    frame.extend(encoded.as_bytes());
     if frame.len() > MAX_LINE_BYTES {
         return Err(Error::Limit);
     }
@@ -242,6 +278,8 @@ pub struct HostSession<T: Transport> {
     nonce: Nonce,
     sequence: u32,
     last_sent: Option<Instant>,
+    version: u8,
+    last_reading: Option<CachedReading>,
 }
 
 impl<T: Transport> HostSession<T> {
@@ -266,11 +304,19 @@ impl<T: Transport> HostSession<T> {
         if !consent.record.matches(&verified) {
             return Err(Error::Identity);
         }
+        let version = if consent.record.presentation_v2() {
+            2
+        } else {
+            1
+        };
         let negotiate = Instant::now();
         check(&mut authorized)?;
-        transport.write_all(&control("telemetry_open", &nonce), budget(negotiate)?)?;
+        transport.write_all(
+            &control("telemetry_open", &nonce, version),
+            budget(negotiate)?,
+        )?;
         let line = read_line(&mut transport, negotiate, &mut authorized)?;
-        let expected = control("telemetry_ready", &nonce);
+        let expected = control("telemetry_ready", &nonce, version);
         // Accept the exact canonical frame, allowing only the optional CR before LF.
         let matches = line == expected
             || (line.ends_with(b"\r\n")
@@ -285,6 +331,8 @@ impl<T: Transport> HostSession<T> {
             nonce,
             sequence: 0,
             last_sent: None,
+            version,
+            last_reading: None,
         })
     }
 
@@ -316,30 +364,46 @@ impl<T: Transport> HostSession<T> {
         self.consent.current(current, record, authorized())?;
         let transport = self.transport.as_mut().ok_or(Error::Stale)?;
         let interval = source.interval().clamp(MIN_INTERVAL, MAX_INTERVAL);
-        if self
-            .last_sent
-            .is_some_and(|last| now.saturating_duration_since(last) < interval)
+        if self.version == 1
+            && self
+                .last_sent
+                .is_some_and(|last| now.saturating_duration_since(last) < interval)
         {
             return Ok(false);
         }
         let sequence = self.sequence.checked_add(1).ok_or(Error::Sequence)?;
         let reading = source.reading().map_err(|_| Error::Cache)?;
+        if self.version == 2
+            && let Some(last) = self.last_sent
+        {
+            let elapsed = now.saturating_duration_since(last);
+            let changed = self.last_reading.is_none_or(|old| {
+                old.measured_at != reading.measured_at || old.paused != reading.paused
+            });
+            if elapsed < Duration::from_millis(250) || (!changed && elapsed < interval) {
+                return Ok(false);
+            }
+        }
         // A cache update may race the cadence clock; use the current monotonic
         // instant as an upper bound in production, not the cache publication time.
         let at = now.max(Instant::now());
-        let frame = sample_frame(reading, at, &self.nonce, sequence)?;
+        let frame = sample_frame(reading, at, &self.nonce, sequence, self.version)?;
         check(authorized)?;
         transport.write_all(&frame, VERIFY_TIMEOUT)?;
         check(authorized)?;
         self.sequence = sequence;
         self.last_sent = Some(at);
+        self.last_reading = Some(reading);
         Ok(true)
     }
 
     /// Best-effort stop. No acknowledgement or retry, and close even on failure.
     pub fn stop(mut self) -> Result<(), Error> {
         if let Some(mut transport) = self.transport.take() {
-            transport.write_all(&control("telemetry_stop", &self.nonce), VERIFY_TIMEOUT)?;
+            transport.write_all(
+                &control("telemetry_stop", &self.nonce, self.version),
+                VERIFY_TIMEOUT,
+            )?;
         }
         Ok(())
     }
@@ -450,7 +514,7 @@ mod tests {
         }
     }
     fn ready() -> Vec<u8> {
-        control("telemetry_ready", &nonce())
+        control("telemetry_ready", &nonce(), 1)
     }
     fn start(
         s: &Snapshot,
@@ -485,6 +549,8 @@ mod tests {
             paused: false,
             measured_at: Some(t),
             values: [Some(12.3), Some(45.6), None, Some(78.9)],
+            gpu_integrated: false,
+            disk_letter: None,
         }
     }
     fn source(t: Instant, seconds: u64) -> Source {
@@ -512,20 +578,23 @@ mod tests {
             paused: false,
             measured_at: None,
             values: [None; 4],
+            gpu_integrated: false,
+            disk_letter: None,
         };
         let expected = [
-            control("telemetry_open", &nonce()),
+            control("telemetry_open", &nonce(), 1),
             ready(),
-            sample_frame(live, t, &nonce(), 1).unwrap(),
+            sample_frame(live, t, &nonce(), 1, 1).unwrap(),
             sample_frame(
                 frozen,
                 t + Duration::from_millis(u64::from(u32::MAX)),
                 &nonce(),
                 2,
+                1,
             )
             .unwrap(),
-            sample_frame(none, t, &nonce(), 3).unwrap(),
-            control("telemetry_stop", &nonce()),
+            sample_frame(none, t, &nonce(), 3, 1).unwrap(),
+            control("telemetry_stop", &nonce(), 1),
         ];
         assert_eq!(lines.len(), expected.len());
         for (line, bytes) in lines.iter().zip(expected) {
@@ -538,23 +607,45 @@ mod tests {
         let now = Instant::now();
         let mut r = sample(now);
         r.values = [Some(0.0), Some(f64::NAN), Some(101.0), Some(-1.0)];
-        let p = payload(&sample_frame(r, now, &nonce(), 1).unwrap());
+        let p = payload(&sample_frame(r, now, &nonce(), 1, 1).unwrap());
         assert_eq!(p["cpu_pct_x10"], 0);
         assert!(
             p["ram_pct_x10"].is_null() && p["gpu_pct_x10"].is_null() && p["disk_pct_x10"].is_null()
         );
         assert_eq!(p["state"], "live");
-        let p = payload(&sample_frame(r, now + Duration::from_secs(10), &nonce(), 2).unwrap());
+        let p = payload(&sample_frame(r, now + Duration::from_secs(10), &nonce(), 2, 1).unwrap());
         assert_eq!(p["state"], "unavailable");
         assert!(p["cpu_pct_x10"].is_null() && p["sample_age_ms"].is_null());
         r.paused = true;
-        let p = payload(&sample_frame(r, now + Duration::from_secs(30), &nonce(), 3).unwrap());
+        let p = payload(&sample_frame(r, now + Duration::from_secs(30), &nonce(), 3, 1).unwrap());
         assert_eq!(p["state"], "paused");
         assert_eq!(p["sample_age_ms"], 30_000);
         r.measured_at = None;
-        let p = payload(&sample_frame(r, now, &nonce(), 4).unwrap());
+        let p = payload(&sample_frame(r, now, &nonce(), 4, 1).unwrap());
         assert_eq!(p["state"], "paused");
         assert!(p["sample_age_ms"].is_null() && p["cpu_pct_x10"].is_null());
+    }
+
+    #[test]
+    fn v2_rounds_original_value_and_bounds_labels() {
+        let now = Instant::now();
+        let mut reading = sample(now);
+        reading.values = [Some(12.49), Some(12.5), None, Some(100.0)];
+        reading.gpu_integrated = true;
+        reading.disk_letter = drive_letter("D:\\");
+        let frame = sample_frame(reading, now, &nonce(), 1, 2).unwrap();
+        let p = payload(&frame);
+        assert_eq!(p["telemetry_version"], 2);
+        assert_eq!(p["cpu_pct"], 12);
+        assert_eq!(p["ram_pct"], 13);
+        assert!(p["gpu_pct"].is_null());
+        assert_eq!(p["disk_pct"], 100);
+        assert_eq!(p["gpu_kind"], 1);
+        assert_eq!(p["disk_letter"], 68);
+        assert_eq!(drive_letter("/home/user"), None);
+        assert_eq!(drive_letter("D:\\private"), None);
+        assert_eq!(drive_letter("C:\\"), Some(67));
+        assert!(frame.len() <= MAX_LINE_BYTES + 1);
     }
 
     #[test]
@@ -592,7 +683,7 @@ mod tests {
         assert_eq!(tr.drops, 1);
         assert_eq!(
             tr.writes,
-            [hello(&nonce()), control("telemetry_open", &nonce())]
+            [hello(&nonce()), control("telemetry_open", &nonce(), 1)]
         );
     }
 
@@ -620,6 +711,7 @@ mod tests {
             Ok(control(
                 "telemetry_ready",
                 &Nonce::parse("ffffffffffffffffffffffffffffffff").unwrap(),
+                1,
             )),
         ]);
         assert!(matches!(start(&s, &r, &mut f), Err(Error::Protocol)));
@@ -641,7 +733,7 @@ mod tests {
         session.stop().unwrap();
         assert_eq!(
             f.trace.borrow().writes.last().unwrap(),
-            &control("telemetry_stop", &nonce())
+            &control("telemetry_stop", &nonce(), 1)
         );
         assert_eq!(f.trace.borrow().drops, 1);
         let mut over = PREFIX.to_vec();
@@ -714,6 +806,49 @@ mod tests {
         for (i, bytes) in tr.writes[2..].iter().enumerate() {
             assert_eq!(payload(bytes)["seq"], i + 1);
         }
+    }
+
+    #[test]
+    fn v2_dispatches_new_cache_before_heartbeat() {
+        let s = inventory();
+        let r = RememberedDisplay::new(
+            &s.candidates[0],
+            VerifiedDisplay {
+                device_id: "test-001".into(),
+                firmware: "0.3.1-main".into(),
+                capabilities: Capabilities {
+                    width: 480,
+                    height: 480,
+                    touch: true,
+                    brightness: true,
+                },
+            },
+        );
+        let ack2 = String::from_utf8(ack())
+            .unwrap()
+            .replace("1.0.0", "0.3.1-main")
+            .into_bytes();
+        let mut f = factory(vec![
+            Ok(ack2),
+            Ok(control("telemetry_ready", &nonce(), 2)),
+        ]);
+        let mut host = start(&s, &r, &mut f).unwrap();
+        let t = Instant::now();
+        let src = source(t, 5);
+        assert!(host.tick_at(&s, Some(&r), &src, &mut || true, t).unwrap());
+        let first = host.last_sent.unwrap();
+        let next = first + Duration::from_millis(250);
+        let mut newer = source(next, 5);
+        assert!(!host.tick_at(&s, Some(&r), &src, &mut || true, next).unwrap());
+        assert!(host.tick_at(&s, Some(&r), &newer, &mut || true, next).unwrap());
+        let pause = host.last_sent.unwrap() + Duration::from_millis(250);
+        newer.reading.paused = true;
+        assert!(host.tick_at(&s, Some(&r), &newer, &mut || true, pause).unwrap());
+        host.stop().unwrap();
+        let tr = f.trace.borrow();
+        assert_eq!(payload(&tr.writes[2])["telemetry_version"], 2);
+        assert_eq!(payload(&tr.writes[4])["state"], "paused");
+        assert_eq!(tr.writes.last().unwrap(), &control("telemetry_stop", &nonce(), 2));
     }
 
     #[test]

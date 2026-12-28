@@ -13,9 +13,9 @@ int main() {
   view.metrics[3] = {true, 500};
   auto model = make_main_model(PresentationStatus::live, view);
   assert(model.metrics[0].available && model.metrics[0].segments == 0);
-  assert(model.metrics[1].available && model.metrics[1].segments == 18);
+  assert(model.metrics[1].available && model.metrics[1].segments == 16);
   assert(!model.metrics[2].available && model.metrics[2].value == 0);
-  assert(model.metrics[3].segments == 9);
+  assert(model.metrics[3].segments == 8);
   assert(same_main_model(model, make_main_model(PresentationStatus::live, view)));
   view.metrics[0].value = 1001;
   auto invalid = make_main_model(PresentationStatus::live, view);

@@ -134,3 +134,15 @@ pio run --project-dir firmware/esp32 -e ciy1-main
 The patch is idempotent and refuses unexpected versions/declarations.
 It affects only the string literal log tag; no pin, protocol, timing,
 capability, or display configuration changes. Build only; no upload.
+
+
+## MAIN 0.3.1-main — F3.13.5.B (build-only)
+
+Candidate adds negotiated telemetry v2 for whole percentage presentation,
+bounded GPU/system-volume labels, 16 segments, original desktop pixel icon
+masks and scaled UNSCII pixel value glyphs. Legacy telemetry v1 remains
+supported; VERIFY and TELEMETRY profiles retain their original versions.
+Use the existing build-only CI; do not upload. Static resource estimates
+and physical legibility, refresh skew, session behavior and rollback need
+separate validation before any promotion. No touch or brightness controls
+are enabled by this change.

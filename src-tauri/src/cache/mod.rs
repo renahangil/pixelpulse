@@ -207,6 +207,15 @@ impl crate::external_display::telemetry::MetricSource for AppState {
             paused,
             measured_at,
             values,
+            gpu_integrated: selected.is_some_and(|s| {
+                s.snapshot
+                    .gpu
+                    .as_ref()
+                    .is_some_and(|g| g.integrated == Some(true))
+            }),
+            disk_letter: selected
+                .and_then(|s| s.snapshot.system_volume.as_deref())
+                .and_then(crate::external_display::telemetry::drive_letter),
         })
     }
     fn interval(&self) -> Duration {
