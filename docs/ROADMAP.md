@@ -389,3 +389,105 @@ pin-project-lite 0.2.19); no broad update or ignore. Local patch/idempotence
 and four-record lock comparison passed; CI compilation/audit pending.
 No firmware write, no merge/release, no runtime Ubuntu compatibility claim.
 Original branch, milestone schedule and Jira PP-167/172/174 retained.
+
+
+### F3.13.5.A — MAIN physical acceptance checkpoint (2026-12-28)
+
+Owner approved CI #69 build-only (six checks) and the three residual
+RustSec warnings; the candidate source is
+`bedaf270fd3b75c57c89a6043a5b7ece15b41468`, PR #6,
+[CI run 52173727386](https://github.com/renahangil/pixelpulse/actions/runs/52173727386).
+The CIY1 MAIN static RAM estimate is 87,052/327,680 B (26.6%), and
+application Flash estimate 587,377/6,553,600 B (9.0%); binary length
+587,744 B. Warnings in the investigated categories fell from 9 to 3
+(RustSec 4 to 3, smartdisplay 1 to 0, auditor installation 4 to 0).
+The remaining chrono, proc-macro-error and glib advisories are not
+suppressed. Locked Windows/Linux dependency graphs and Ubuntu GTK
+compilation passed; full Ubuntu runtime is not validated.
+
+The owner authorized one physical write of MAIN 0.3.0-main on the sole
+ESP32-4848S040C-CIY1 reference board (ESP32-S3 rev. 0.2, 16 MiB Flash,
+CH340/COM3), limited to app0 sectors 0x010000–0x09FFFF. Preparation
+verified the original full backup, partition layout and OTA selection,
+security information and two identical 589,824 B readbacks of the exact
+write region. The CI #69 candidate was written and independently verified;
+bootloader, partition table and OTA data matched their references.
+Candidate SHA-256:
+`e693ffee1abf7e65075cbd5d44581ab4cb3c14af3834bf5a3c39d734d4a6458e`.
+Both rollback images SHA-256:
+`ef6e31d61b5aa5d4b4e7742f0b5526e999be9727feb94a9d8c36bf5e38106f01`.
+Rollback restoration itself has not been exercised.
+
+Physical test groups 01–12 completed with owner-confirmed acceptance
+criteria, including boot, PP1 handshake, synthetic controlled rendering,
+live Windows telemetry, session and port ownership, stop/recovery,
+resource sampling and final regression. Test 12: owner confirmed 10/10;
+PowerShell reports matching local candidate and both rollback sizes/hashes,
+four independent flash digests (bootloader 15,104 B at 0x000000,
+partitions 3,072 B at 0x008000, OTA data 8,192 B at 0x00E000,
+MAIN 587,744 B at 0x010000), no running PixelPulse at verification,
+and successful COM3 reopen and close. LCD photograph shows all four
+metrics N/A and NO ACTIVE SESSION. Verification is limited to those
+regions, not proof of byte-for-byte equality of the entire Flash.
+No additional physical write took place in Test 12.
+
+Test 11: six complete summaries and 300 samples verified against local
+CSVs; an interrupted recovery (25 samples) was retained but excluded.
+New same-root-PID Active/Recovery runs each had 30 samples over 60.027/60.013 s:
+normalized process-tree CPU 0.182/0.211%, peak two-second CPU 0.488/1.062%,
+working-set averages 457.741/458.629 MiB, private committed averages
+224.766/227.008 MiB and final private 222.059/222.629 MiB. Eight processes
+in each; one secondary-process composition change during Recovery.
+The prior five-minute Active run averaged 0.126% CPU. These short
+single-machine observations show no sustained memory growth in the
+observed recovery, but do not prove leak absence or compliance with
+resident-private release targets. Dynamic ESP32 heap/PSRAM was not measured.
+
+The 20.53 s owner video shows a visible roughly 1 s desktop-to-LCD
+defasage in two CPU transitions (desktop change near 4 and 6 s, LCD
+near 5 and 7 s; inspected at 0.5 s intervals). This is an observational
+estimate, not instrumented end-to-end latency. The video also confirms
+decimal/whole-percent presentation differences, non-pixel metric values,
+generic disk label instead of system-volume label, and absent desktop icons.
+Current 2/5 s cache/transmit scheduling is a hypothesis to instrument;
+the LCD's refresh loop alone does not establish the cause.
+
+**Decision:** GO for functional closure of CI #69 MAIN reference baseline;
+NO-GO for final firmware/release promotion until refinement and subsequent
+acceptance. PP-167, PP-172 and PP-174 remain In Progress: broader features
+are not complete. No changes to original V0.17 planned dates, existing
+feature branch or PR.
+
+### F3.13.5.B — proposed MAIN parity refinements (owner approval pending)
+
+- REF-01: Canonical whole-percent presentation for the same snapshot on both
+  surfaces, preserve internal precision and null semantics; test boundary
+  values and avoid double rounding of fixed-point transport.
+- REF-02: Instrument cache acquisition, host dispatch, serial receipt and
+  LCD presentation using correlated sequence/age; send latest cached data on
+  new snapshot when authorized, with bounded cadence, no extra hardware
+  collector or busy loop. Evaluate a 1 s transport cap only if useful;
+  retain 2/5 s sampling policies unless separately approved. Proposed
+  target: P95 visible update skew <= 500 ms across at least 30 controlled
+  matched transitions, with no lost/queued stale frames or increased
+  sampling; validate CPU/memory under comparable conditions.
+- REF-03: Reuse the existing licensed pixel typography (Silkscreen/OFL)
+  when suitable, or approve a legible compatible bitmap subset; verify
+  values 0–100%, N/A, contrast, layout and native 480x480 rendering.
+- REF-04: Match desktop dynamic GPU/iGPU and system-volume naming, use
+  explicit bounded display metadata only if necessary, with negotiated
+  compatibility, safe fallback and no raw hardware identifiers. Do not
+  hard-code Windows drive letters or change telemetry consent.
+- REF-05: Evaluate reusing original desktop CPU/RAM/GPU/storage pixel
+  icons as local LVGL-compatible assets; preserve original design/license,
+  compare RAM/Flash and legibility, no external downloads or runtime assets.
+
+Implementation order: establish instrumented baseline; canonical values
+and cache dispatch; typography/labels/icons; portable tests and all six CI
+checks, static RAM/Flash and warning review; present exact new candidate
+and compatible rollback plan for owner approval before any physical write.
+Then repeat targeted physical validation including pause/stale/stop,
+hot-plug, consent/port release, visual parity and synchronized performance.
+No change to wider MAIN/HW/AI/LOG, touch, brightness, rotation, provision,
+Ubuntu or release scope. Original milestone dates unchanged; implementation,
+new firmware write, merge and release are not authorized by this proposal.
